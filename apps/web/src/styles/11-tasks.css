@@ -625,3 +625,29 @@ kbd {
   cursor: grab;
   user-select: none;
 }
+
+/* ---- Linked lists on ToDo rows and cards: "🛒 1/5", a green tick when all is done ---- */
+.ref-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  vertical-align: middle;
+}
+.work-row__title .ref-chips {
+  margin-left: 8px;
+}
+.ref-chip {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ref-chip--done {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+  background: color-mix(in srgb, var(--ok) 10%, var(--surface));
+}

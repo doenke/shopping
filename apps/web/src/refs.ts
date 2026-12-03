@@ -76,3 +76,69 @@ export async function refCandidates(query: string, self: ItemRow): Promise<{ lis
   items.sort((a, b) => Number(a.checked) - Number(b.checked) || a.name.localeCompare(b.name, 'de'));
   return [...listHits, ...items.map((item) => ({ list: byId.get(item.listId)!, item }))].slice(0, 30);
 }
+
+/** What the links of an entry add up to, per kind of list: "🛒 1/5" – or all done. */
+export interface RefSummary {
+  listType: ListRow['listType'];
+  done: number;
+  total: number;
+}
+
+const SUMMARY_ORDER: ListRow['listType'][] = ['shopping', 'packing', 'todo', 'memo'];
+
+/**
+ * The link summaries of many entries at once (a ToDo list's cards and rows). Per linked list: the linked
+ * entries of it – or, when only the whole list is linked, all its entries. Lists of one kind add up
+ * (all shopping lists together).
+ */
+export function useRefSummaries(items: ItemRow[]): Map<string, RefSummary[]> {
+  const withRefs = items.filter((i) => !i.deleted && itemRefs(i).length);
+  // Re-read when the links change; changes on the linked lists are picked up by the live query itself.
+  const key = withRefs.map((i) => `${i.id}:${itemRefs(i).map((r) => `${r.listId}/${r.itemId ?? ''}`)}`).join('|');
+  return (
+    useLiveQuery(async () => {
+      const out = new Map<string, RefSummary[]>();
+      if (!withRefs.length) return out;
+      const refs = withRefs.flatMap((i) => itemRefs(i));
+      const targets = new Map(
+        (await db.items.bulkGet([...new Set(refs.flatMap((r) => (r.itemId ? [r.itemId] : [])))]))
+          .filter((i): i is ItemRow => !!i && !i.deleted)
+          .map((i) => [i.id, i]),
+      );
+      const listIds = [...new Set(refs.map((r) => r.listId).concat([...targets.values()].map((t) => t.listId)))];
+      const lists = new Map((await db.lists.bulkGet(listIds)).filter((l): l is ListRow => !!l && !l.deleted).map((l) => [l.id, l]));
+      // Whole lists: all their entries.
+      const wholeIds = [...new Set(refs.filter((r) => !r.itemId).map((r) => r.listId))].filter((id) => lists.has(id));
+      const wholeItems = wholeIds.length ? (await db.items.where('listId').anyOf(wholeIds).toArray()).filter((i) => !i.deleted) : [];
+      for (const item of withRefs) {
+        const byList = new Map<string, ItemRow[]>();
+        const whole = new Set<string>();
+        for (const r of itemRefs(item)) {
+          if (!r.itemId) {
+            whole.add(r.listId);
+            continue;
+          }
+          const t = targets.get(r.itemId);
+          if (t && lists.has(t.listId)) byList.set(t.listId, [...(byList.get(t.listId) ?? []), t]);
+        }
+        for (const id of whole)
+          if (!byList.has(id) && lists.has(id))
+            byList.set(
+              id,
+              wholeItems.filter((i) => i.listId === id),
+            );
+        const sums = new Map<RefSummary['listType'], RefSummary>();
+        for (const [listId, entries] of byList) {
+          const type = lists.get(listId)!.listType;
+          const s = sums.get(type) ?? { listType: type, done: 0, total: 0 };
+          s.total += entries.length;
+          s.done += entries.filter((e) => e.checked).length;
+          sums.set(type, s);
+        }
+        const list = [...sums.values()].filter((s) => s.total > 0).sort((a, b) => SUMMARY_ORDER.indexOf(a.listType) - SUMMARY_ORDER.indexOf(b.listType));
+        if (list.length) out.set(item.id, list);
+      }
+      return out;
+    }, [key]) ?? new Map()
+  );
+}

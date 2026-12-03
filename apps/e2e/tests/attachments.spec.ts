@@ -174,3 +174,36 @@ test('links: typed into a linked list, the entries go onto it and are linked rig
     .poll(async () => (await (await page.request.get(`/api/v1/lists/${shop.id}`)).json()).items.map((i: { name: string }) => i.name).sort())
     .toEqual(['Rotkohl', 'Äpfel']);
 });
+
+test('links: ToDo rows and cards add up the linked lists – 🛒 1/2, a green tick when all is done', async ({ page }, info) => {
+  await login(page, `Kai ${info.project.name}`);
+  const shop = await (await page.request.post('/api/v1/lists', { data: { name: 'Einkauf Menü' } })).json();
+  const todo = await (await page.request.post('/api/v1/lists', { data: { name: 'Menü planen', type: 'todo' } })).json();
+  await page.request.post(`/api/v1/lists/${todo.id}/items`, { data: { items: ['Gans braten'] } });
+  await page.goto(`/#/list/${todo.id}`);
+  const row = page.locator('.work-row', { hasText: 'Gans braten' });
+  await row.click();
+  const details = page.locator('.work-detail');
+  await details.getByRole('button', { name: '📎 Anhang' }).click();
+  await details.getByRole('button', { name: '🧷 Verknüpfung' }).click();
+  await details.getByRole('searchbox', { name: 'Liste oder Eintrag suchen' }).fill('Einkauf Menü');
+  await details.getByRole('option', { name: /Einkauf Menü/ }).click();
+  const field = details.getByRole('textbox', { name: 'Auf „Einkauf Menü“ setzen' });
+  await field.fill('Gans; Rotkohl');
+  await field.press('Enter');
+  await expect(details.locator('.attachment--in-group')).toHaveCount(2);
+  if (phone(page)) await page.getByRole('button', { name: 'Details schließen' }).click();
+  await expect(row.locator('.ref-chip')).toHaveText('🛒 0/2');
+  // Bought on the shopping list (here through the API): 1/2, then done.
+  const items = (await (await page.request.get(`/api/v1/lists/${shop.id}`)).json()).items as { id: string; name: string }[];
+  await page.request.post(`/api/v1/items/${items[0]!.id}/check`);
+  await expect(row.locator('.ref-chip')).toHaveText('🛒 1/2');
+  await page.request.post(`/api/v1/items/${items[1]!.id}/check`);
+  await expect(row.locator('.ref-chip')).toHaveText('🛒 ✓');
+  await expect(row.locator('.ref-chip')).toHaveClass(/ref-chip--done/);
+  // The cards of the board say the same.
+  if (!phone(page)) {
+    await page.getByRole('button', { name: 'Kalender' }).click();
+    await expect(page.locator('.kanban-card', { hasText: 'Gans braten' }).locator('.ref-chip')).toHaveText('🛒 ✓');
+  }
+});

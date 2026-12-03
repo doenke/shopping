@@ -17,6 +17,8 @@ html:root {
   --tile-alpha: 15%;
   --shadow: 0 1px 2px rgb(16 24 40 / 0.06);
   --work-hover: #f3f5f8;
+  /* "all done" (linked lists on ToDo cards) */
+  --ok: #2e7a4f;
   --work-selected: color-mix(in srgb, var(--primary) 12%, var(--surface));
   font-family:
     'Segoe UI Variable Text',
@@ -51,6 +53,7 @@ html:root[data-accent='todo'] {
     --border: #31363e;
     --tile-alpha: 24%;
     --work-hover: #23272d;
+    --ok: #5cb880;
   }
   html:root,
   html:root[data-accent='shopping'] {

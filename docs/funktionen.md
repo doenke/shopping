@@ -182,6 +182,10 @@ Rechtsklick aufs Taskleisten-Icon „Arbeitsmodus“ und „Einkaufslisten“ al
     hat ein Feld **„+ Auf … setzen“**: Was dort eingetippt wird (wie in der Liste, mit Menge, `;` trennt),
     kommt auf die Liste – mit „Für: <Eintrag>“ – und ist sofort verknüpft. Schon Vorhandenes wird
     zusammengelegt (500 g + 1 kg Äpfel) und verknüpft. Gekauftes/Erledigtes ist durchgestrichen.
+    Auf **ToDo-Zeilen und -Karten** steht die Summe je Listenart: 🛒 Einkauf, 🧳 Packliste, ☑ Aufgaben,
+    📌 Merkliste – z. B. „🛒 1/5“ (1 von 5 gekauft, alle Einkaufslisten zusammen), ganz abgehakt ein grünes
+    „✓“. Gezählt werden die verknüpften Einträge einer Liste; ist nur die ganze Liste verknüpft, alle ihre
+    Einträge.
   - **Ziehen und Einfügen** (Rechner): Dateien auf einen Eintrag ziehen hängt sie an, auf freie Fläche legt
     je Datei einen neuen Eintrag mit ihrem Namen an (auch im Arbeitsmodus, auch auf die offenen Details).
     `Strg+V` mit einem Bild oder kopierten Dateien hängt sie an die offenen Details bzw. den markierten

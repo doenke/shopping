@@ -30,6 +30,8 @@ import { PeopleDots, PersonCheckDialog } from '../People';
 import { StatusPicker } from './StatusPicker';
 import { useSelection } from '../../selection';
 import { MicButton, useVoice } from '../../voice';
+import { useRefSummaries } from '../../refs';
+import { RefChips } from '../RefChips';
 import { GROUP_LABEL, groupOptions, groupTasks, shownGroup, useGroupBy, type TaskEntry } from '../../todoGroups';
 
 interface Props {
@@ -57,6 +59,7 @@ export function TaskTable({ list, items, index, selected, onSelect, onOpen, view
   const done = useMemo(() => items.filter((i) => i.checked).sort((a, b) => (b.checkedAt ?? '').localeCompare(a.checkedAt ?? '')), [items]);
   const statuses = listStatuses(list);
   const picked = useSelection();
+  const refSums = useRefSummaries(items);
   // Only the columns some task uses (no empty "Wer" when nobody is assigned).
   const cols = {
     status: statuses.length > 0,
@@ -157,6 +160,7 @@ export function TaskTable({ list, items, index, selected, onSelect, onOpen, view
         </td>
         <td className="work-row__title">
           {item.name}
+          <RefChips summaries={refSums.get(item.id)} />
           {item.note && <span className="work-row__note">{item.note}</span>}
         </td>
         {cols.status && <td className="work-row__status">{!item.checked && <StatusPicker item={item} statuses={statuses} defaultStatus={defaultStatus} />}</td>}

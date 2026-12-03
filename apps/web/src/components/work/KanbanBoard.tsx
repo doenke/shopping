@@ -31,6 +31,8 @@ import { listAt, markList } from '../../listDrop';
 import { moveAndTell } from '../MoveDialog';
 import { PeopleDots, PersonCheckDialog } from '../People';
 import { TaskAdd, TaskHeader } from './TaskTable';
+import { useRefSummaries } from '../../refs';
+import { RefChips } from '../RefChips';
 
 interface Props {
   list: ListRow;
@@ -119,6 +121,7 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
   const today = isoDate(new Date());
   const statuses = listStatuses(list);
   const picked = useSelection();
+  const refSums = useRefSummaries(items);
   const showDone = kanbanShowsDone(list);
   const defaultStatus = listDefaultStatus(list, statuses);
   /** Where a dragged card would land: the column and the place in it. */
@@ -357,9 +360,10 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
       >
         <div className="kanban-card__title">{item.name}</div>
         {item.note && <div className="kanban-card__note">{item.note}</div>}
-        {(fmt || status || area || url || place || files.length || itemPersons(item).length || peopleLabel(item)) && (
+        {(fmt || status || area || url || place || files.length || itemPersons(item).length || peopleLabel(item) || refSums.has(item.id)) && (
           <div className="kanban-card__meta">
             {status && <span className="kanban-card__status">{status.name}</span>}
+            <RefChips summaries={refSums.get(item.id)} />
             {fmt && (
               <span className={`kanban-card__due${fmt.overdue && !item.checked ? ' work-row__due--overdue' : fmt.today ? ' work-row__due--today' : ''}`}>
                 {fmt.label}
