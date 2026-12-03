@@ -3,6 +3,7 @@ import { mobile } from '../../places';
 import {
   dueOf,
   generateKeyBetween,
+  isoDate,
   formatDue,
   itemPersons,
   itemStatus,
@@ -39,18 +40,83 @@ interface Props {
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
   viewSwitch?: React.ReactNode;
+  /** Columns: the list's statuses (Kanban) or the days the tasks are due (Kalender). */
+  by?: 'status' | 'day';
 }
 
 const DONE = '__done__';
+/** Kalender: the column for tasks without a date. */
+const NO_DAY = '__none__';
+/** Kalender while dragging: gaps up to this many days open up, so a card can go to any day in between. */
+const GAP_OPEN = 7;
+
+const dateOf = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
+  return new Date(y, m - 1, d);
+};
+const shiftDay = (iso: string, n: number) => {
+  const d = dateOf(iso);
+  d.setDate(d.getDate() + n);
+  return isoDate(d);
+};
+const daysBetween = (a: string, b: string) => Math.round((dateOf(b).getTime() - dateOf(a).getTime()) / 86_400_000);
+
+/** Days that have a name of their own (fixed dates only). */
+const NAMED_DAYS: Record<string, string> = {
+  '01-01': 'Neujahr',
+  '05-01': 'Tag der Arbeit',
+  '10-03': 'Tag der Dt. Einheit',
+  '12-24': 'Heiligabend',
+  '12-25': '1. Weihnachtstag',
+  '12-26': '2. Weihnachtstag',
+  '12-31': 'Silvester',
+};
+
+/** "Mi 24.12." and below it "Heute" / "Heiligabend". */
+function dayTitle(iso: string, today: string): { title: string; sub: string | null } {
+  const d = dateOf(iso);
+  const title = d.toLocaleDateString('de-DE', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'numeric',
+    ...(d.getFullYear() !== dateOf(today).getFullYear() ? { year: 'numeric' } : {}),
+  });
+  const diff = daysBetween(today, iso);
+  const rel = diff === 0 ? 'Heute' : diff === 1 ? 'Morgen' : diff === -1 ? 'Gestern' : null;
+  const named = NAMED_DAYS[iso.slice(5)] ?? null;
+  return { title, sub: [rel, named].filter(Boolean).join(' · ') || null };
+}
+
+interface Column {
+  id: string;
+  title: string;
+  sub?: string | null;
+  items: ItemRow[];
+  cls?: string;
+  /** Kalender: days left out before this column. */
+  gap?: number;
+}
 /** The done column shows the latest ones; older ones stay in the table. */
 const DONE_SHOWN = 30;
 
+/** The attributes with another due date (null: none). */
+function withDue(attributes: Record<string, unknown>, due: string | null): Record<string, unknown> {
+  const next = { ...attributes };
+  if (due) next.due = due;
+  else delete next.due;
+  return next;
+}
+
 /**
- * Kanban (lists with statuses): one column per status, optionally "Erledigt" last. Drag a card to another
+ * Kanban (lists with statuses): one column per status, optionally "Erledigt" last. As Kalender (`by="day"`)
+ * one column per day something is due – empty days are left out (a narrow gap says how many), "Ohne Datum"
+ * comes first. Dragging a card onto a day sets its date; while dragging, short gaps open up. Drag a card to another
  * column or place (Alt + arrow keys do the same), Space ticks off; a click selects, double click / Enter
  * opens the details.
  */
-export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, viewSwitch }: Props) {
+export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, viewSwitch, by = 'status' }: Props) {
+  const byDay = by === 'day';
+  const today = isoDate(new Date());
   const statuses = listStatuses(list);
   const picked = useSelection();
   const showDone = kanbanShowsDone(list);
@@ -81,19 +147,53 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
     if (!active || active === document.body || (active as HTMLElement).dataset?.itemId === r.id) focusItem(r.id);
   }, [items]);
 
+  const dragging = !!drag;
   const columns = useMemo(() => {
-    const byStatus = new Map<string, ItemRow[]>(statuses.map((s) => [s.id, []]));
-    const done: ItemRow[] = [];
-    for (const i of items) {
-      if (i.checked) done.push(i);
-      else byStatus.get(itemStatus(i, statuses, defaultStatus)!.id)!.push(i);
-    }
-    return {
+    const done = items.filter((i) => i.checked).sort((a, b) => (b.checkedAt ?? '').localeCompare(a.checkedAt ?? ''));
+    const open = items.filter((i) => !i.checked);
+    const byPosition = (a: ItemRow, b: ItemRow) => comparePositions(a.position, b.position);
+    if (!byDay) {
+      const byStatus = new Map<string, ItemRow[]>(statuses.map((s) => [s.id, []]));
+      for (const i of open) byStatus.get(itemStatus(i, statuses, defaultStatus)!.id)!.push(i);
       // Open columns in the hand-made order (drag a card up or down); new ones come last.
-      open: statuses.map((s) => ({ status: s, items: byStatus.get(s.id)!.sort((a, b) => comparePositions(a.position, b.position)) })),
-      done: done.sort((a, b) => (b.checkedAt ?? '').localeCompare(a.checkedAt ?? '')),
-    };
-  }, [items, list.settings]);
+      const cols: Column[] = statuses.map((s) => ({ id: s.id, title: s.name, items: byStatus.get(s.id)!.sort(byPosition) }));
+      return { open: cols, done };
+    }
+    // Kalender: a column for each day something is due – days without anything are left out.
+    const byDate = new Map<string, ItemRow[]>();
+    const undated: ItemRow[] = [];
+    for (const i of open) {
+      const due = dueOf(i);
+      if (due) byDate.set(due, [...(byDate.get(due) ?? []), i]);
+      else undated.push(i);
+    }
+    let days = [...byDate.keys()].sort();
+    if (dragging) {
+      // While dragging, short gaps open up and a day after the last one is there: somewhere to drop.
+      if (!days.length) days = [today];
+      const all = new Set(days);
+      for (let k = 1; k < days.length; k++) {
+        const gap = daysBetween(days[k - 1]!, days[k]!);
+        if (gap > 1 && gap <= GAP_OPEN) for (let n = 1; n < gap; n++) all.add(shiftDay(days[k - 1]!, n));
+      }
+      all.add(shiftDay(days[days.length - 1]!, 1));
+      days = [...all].sort();
+    }
+    const cols: Column[] = [];
+    if (undated.length || dragging) cols.push({ id: NO_DAY, title: 'Ohne Datum', items: undated.sort(byPosition), cls: 'kanban-col--undated' });
+    days.forEach((day, k) => {
+      const { title, sub } = dayTitle(day, today);
+      cols.push({
+        id: day,
+        title,
+        sub,
+        items: (byDate.get(day) ?? []).sort(byPosition),
+        cls: day === today ? 'kanban-col--today' : day < today ? 'kanban-col--past' : undefined,
+        gap: k > 0 ? daysBetween(days[k - 1]!, day) - 1 : 0,
+      });
+    });
+    return { open: cols, done };
+  }, [items, list.settings, byDay, dragging, today]);
 
   /** Into a column (at a place in it): status, done/open and order as one change. */
   const moveTo = (item: ItemRow, column: string, index?: number) => {
@@ -102,11 +202,11 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
       if (itemPersons(item).length) return setChecking(item.id);
       return void setChecked(item, true);
     }
-    const attributes = withStatus(item.attributes, column, statuses, defaultStatus);
+    const attributes = byDay ? withDue(item.attributes, column === NO_DAY ? null : column) : withStatus(item.attributes, column, statuses, defaultStatus);
     const same = JSON.stringify(attributes) === JSON.stringify(item.attributes);
     let position: string | undefined;
     if (index !== undefined) {
-      const cards = columns.open.find((c) => c.status.id === column)?.items ?? [];
+      const cards = columns.open.find((c) => c.id === column)?.items ?? [];
       const others = cards.filter((c) => c.id !== item.id);
       const at = Math.max(0, Math.min(index, others.length));
       const unchanged = !item.checked && cards.indexOf(item) === at && same;
@@ -177,23 +277,38 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
     };
   }, [items, list.settings, columns]);
 
-  const toggle = (item: ItemRow) => (item.checked ? moveTo(item, defaultStatus!.id) : moveTo(item, DONE));
+  const toggle = (item: ItemRow) => {
+    if (!item.checked) return moveTo(item, DONE);
+    if (byDay) return void setChecked(item, false);
+    moveTo(item, defaultStatus!.id);
+  };
 
   /** Alt + arrow keys: ←/→ into the neighbouring column, ↑/↓ one place up or down. The card keeps the focus. */
   const moveByKey = (item: ItemRow, key: string) => {
     const ids = [...statuses.map((s) => s.id), ...(showDone ? [DONE] : [])];
-    const here = item.checked ? DONE : itemStatus(item, statuses, defaultStatus)!.id;
-    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const columnOf = (it: ItemRow) => (it.checked ? DONE : byDay ? (dueOf(it) ?? NO_DAY) : itemStatus(it, statuses, defaultStatus)!.id);
+    const here = columnOf(item);
+    if (byDay && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+      // Kalender: a day earlier or later (also onto days not shown yet); without a date → today.
+      for (const id of selectedOr(item.id)) {
+        const it = items.find((i) => i.id === id);
+        if (!it || it.checked) continue;
+        const due = dueOf(it);
+        if (!due) {
+          if (key === 'ArrowRight') moveTo(it, today);
+        } else moveTo(it, shiftDay(due, key === 'ArrowRight' ? 1 : -1));
+      }
+    } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
       // Several selected: each one a column further.
       for (const id of selectedOr(item.id)) {
         const it = items.find((i) => i.id === id);
         if (!it) continue;
-        const from = it.checked ? DONE : itemStatus(it, statuses, defaultStatus)!.id;
+        const from = columnOf(it);
         const target = ids[ids.indexOf(from) + (key === 'ArrowRight' ? 1 : -1)];
         if (target !== undefined) moveTo(it, target);
       }
     } else if (here !== DONE) {
-      const cards = columns.open.find((c) => c.status.id === here)?.items ?? [];
+      const cards = columns.open.find((c) => c.id === here)?.items ?? [];
       const at = cards.indexOf(item) + (key === 'ArrowDown' ? 1 : -1);
       if (at < 0 || at >= cards.length) return;
       moveTo(item, here, at);
@@ -204,7 +319,9 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
 
   const card = (item: ItemRow) => {
     const due = dueOf(item);
-    const fmt = due ? formatDue(due) : null;
+    // Kalender: the column is the date; only done cards still say when they were due.
+    const fmt = due && (!byDay || item.checked) ? formatDue(due) : null;
+    const status = byDay && statuses.length && !item.checked ? itemStatus(item, statuses, defaultStatus) : null;
     const area = packingInfo(item).container;
     const url = itemUrl(item);
     const place = itemPlaces(item)[0];
@@ -240,8 +357,9 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
       >
         <div className="kanban-card__title">{item.name}</div>
         {item.note && <div className="kanban-card__note">{item.note}</div>}
-        {(fmt || area || url || place || files.length || itemPersons(item).length || peopleLabel(item)) && (
+        {(fmt || status || area || url || place || files.length || itemPersons(item).length || peopleLabel(item)) && (
           <div className="kanban-card__meta">
+            {status && <span className="kanban-card__status">{status.name}</span>}
             {fmt && (
               <span className={`kanban-card__due${fmt.overdue && !item.checked ? ' work-row__due--overdue' : fmt.today ? ' work-row__due--today' : ''}`}>
                 {fmt.label}
@@ -291,15 +409,16 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
     return out;
   };
 
-  const column = (id: string, title: string, cards: ItemRow[], extra?: React.ReactNode) => (
+  const column = (id: string, title: string, cards: ItemRow[], extra?: React.ReactNode, cls?: string, sub?: string | null) => (
     <section
       key={id || 'open'}
-      className={`kanban-col${over?.column === id ? ' kanban-col--over' : ''}${id === DONE ? ' kanban-col--done' : ''}`}
-      aria-label={title}
+      className={`kanban-col${over?.column === id ? ' kanban-col--over' : ''}${id === DONE ? ' kanban-col--done' : ''}${cls ? ` ${cls}` : ''}`}
+      aria-label={sub ? `${title}, ${sub}` : title}
       data-column={id}
     >
       <h2 className="kanban-col__title">
         {title} <span className="kanban-col__count">{id === DONE ? columns.done.length : cards.length}</span>
+        {sub && <span className="kanban-col__sub">{sub}</span>}
       </h2>
       <div className="kanban-col__cards">
         {withDropMark(id, cards).map((c) => (typeof c === 'string' ? <div key="drop" className="kanban-drop" aria-hidden /> : card(c)))}
@@ -316,8 +435,15 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
     <section className="work-tasks work-tasks--kanban" aria-label={list.name} {...linkDrop}>
       <TaskHeader list={list} open={items.length - columns.done.length} done={columns.done.length} viewSwitch={viewSwitch} />
       <TaskAdd list={list} index={index} />
-      <div className="kanban">
-        {columns.open.map((c) => column(c.status.id, c.status.name, c.items))}
+      <div className={`kanban${byDay ? ' kanban--days' : ''}`}>
+        {columns.open.map((c) => [
+          c.gap ? (
+            <div key={`gap:${c.id}`} className="kanban-gap" title={`${c.gap} ${c.gap === 1 ? 'Tag' : 'Tage'} ohne Aufgaben`} aria-hidden>
+              {c.gap} {c.gap === 1 ? 'Tag' : 'Tage'}
+            </div>
+          ) : null,
+          column(c.id, c.title, c.items, undefined, c.cls, c.sub),
+        ])}
         {/* "Erledigt" only when the list settings say so; otherwise done cards just leave the board. */}
         {showDone &&
           column(

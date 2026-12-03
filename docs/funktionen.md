@@ -117,8 +117,8 @@ Doppelklick stellt den Standard wieder her).
 hat eine eigene Akzentfarbe – Einkauf grün, Packliste blau, Merkliste ocker, ToDo blaugrau –, die Kacheln
 sind in der Farbe ihrer Kategorie getönt.
 
-Listen mit Status bekommen oben rechts den Umschalter *Tabelle | Kanban* (pro Liste gemerkt; ohne Status
-gibt es nur die Tabelle). Im **Kanban** ist jeder Status eine Spalte:
+Am Rechner gibt es oben rechts den Umschalter *Tabelle | Kanban | Kalender* (pro Liste gemerkt; *Kanban* nur
+bei Listen mit Status). Im **Kanban** ist jeder Status eine Spalte:
 
 - Karten zeigen Fälligkeit, Bereich, Personen und Link.
 - **Ziehen** (Maus oder Stift) in eine andere Spalte setzt den Status; innerhalb einer Spalte ändert es die
@@ -128,6 +128,15 @@ gibt es nur die Tabelle). Im **Kanban** ist jeder Status eine Spalte:
 - **„Erledigt“ als Spalte** (die 30 neuesten) nur mit dem Haken *Erledigte als Spalte im Kanban-Board
   anzeigen* in den Listeneinstellungen; sonst verlassen erledigte Karten das Board. Aus „Erledigt“
   zurückgezogen ist eine Aufgabe wieder offen.
+
+Im **Kalender** ist jeder Tag eine Spalte, an dem etwas fällig ist – z. B. die Gerichte der Feiertage:
+
+- Tage ohne Aufgaben fallen weg; ein schmaler Streifen sagt, wie viele („2 Tage“). Vorn steht „Ohne Datum“,
+  heute ist hervorgehoben, Vergangenes rot; Feiertage wie Heiligabend oder Silvester stehen unter dem Datum.
+- **Ziehen** auf einen Tag setzt die Fälligkeit, auf „Ohne Datum“ nimmt sie weg, innerhalb eines Tages ändert
+  es die Reihenfolge. Beim Ziehen gehen kurze Lücken (bis 7 Tage) und der Tag nach dem letzten auf.
+- `Alt+←/→` schiebt eine Aufgabe einen Tag früher/später (auch auf Tage, die noch nicht zu sehen sind).
+- Karten zeigen den Status als kleines Etikett; „Erledigt“ als Spalte wie im Kanban.
 
 ### Arbeitsmodus
 

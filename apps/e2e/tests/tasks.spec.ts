@@ -137,6 +137,46 @@ test('the task table: rows are put in another order by dragging', async ({ page 
   await expect(titles).toHaveText(['Später', 'Drittens', 'Erstens', 'Zweitens']);
 });
 
+test('Kalender: a column for each day with tasks, dragging sets the date', async ({ page }, info) => {
+  test.skip(phone(page), 'the board is for the desktop');
+  await login(page, `Wim ${info.project.name}`);
+  const list = await (await page.request.post('/api/v1/lists', { data: { name: 'Weihnachtsessen', type: 'todo' } })).json();
+  await page.request.post(`/api/v1/lists/${list.id}/items`, {
+    data: { items: ['Gans !25.12.2099', 'Rotkohl !25.12.2099', 'Plätzchen !21.12.2099', 'Raclette'] },
+  });
+  await page.goto(`/#/list/${list.id}`);
+  // Also without statuses: Tabelle and Kalender.
+  await page.getByRole('button', { name: 'Kalender' }).click();
+  const titles = page.locator('.kanban-col__title');
+  await expect(titles).toHaveCount(3);
+  await expect(titles.nth(0)).toContainText('Ohne Datum');
+  await expect(titles.nth(1)).toContainText('21.12.');
+  await expect(titles.nth(2)).toContainText('25.12.');
+  await expect(titles.nth(2)).toContainText('1. Weihnachtstag');
+  // The days in between are left out; a narrow gap says how many.
+  await expect(page.locator('.kanban-gap')).toHaveText('3 Tage');
+  // Dragging opens the short gap: "Raclette" onto the 24th.
+  const raclette = page.locator('.kanban-card', { hasText: 'Raclette' });
+  const box = (await raclette.boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, box.y + 30, { steps: 3 });
+  const eve = page.locator('.kanban-col', { hasText: 'Heiligabend' });
+  await expect(eve).toBeVisible();
+  const target = (await eve.boundingBox())!;
+  await page.mouse.move(target.x + 40, target.y + 60, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('.kanban-col', { hasText: 'Heiligabend' })).toContainText('Raclette');
+  await expect(page.locator('.kanban-col__title', { hasText: 'Ohne Datum' })).toHaveCount(0);
+  // Alt + → moves a card a day later – the 26th shows up.
+  await page.locator('.kanban-card', { hasText: 'Rotkohl' }).click();
+  await page.keyboard.press('Alt+ArrowRight');
+  await expect(page.locator('.kanban-col', { hasText: '2. Weihnachtstag' })).toContainText('Rotkohl');
+  // The date is the task's own: the table shows it too.
+  await page.getByRole('button', { name: 'Tabelle' }).click();
+  await expect(page.locator('.work-row', { hasText: 'Raclette' })).toContainText('24.12.');
+});
+
 test('Kanban by keyboard: Alt + arrows move a card', async ({ page }, info) => {
   test.skip(phone(page), 'the board is for the desktop');
   await login(page, `Mo ${info.project.name}`);
