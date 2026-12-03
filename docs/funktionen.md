@@ -171,6 +171,11 @@ Rechtsklick aufs Taskleisten-Icon „Arbeitsmodus“ und „Einkaufslisten“ al
     beliebige Dateien. Bilder erscheinen als Vorschaubilder, ein Tipp zeigt sie groß (mit *Herunterladen*);
     andere Dateien stehen mit Name und Größe da und öffnen bzw. laden herunter. Offline angehängt ist die
     Datei sofort sichtbar (⏳) und wird hochgeladen, sobald wieder Verbindung da ist.
+  - **Verknüpfung** 🧷: eine andere Liste oder einen Eintrag einer Liste suchen und anhängen (z. B. am
+    Gericht „Gans“ die Einkaufsliste und das Rezept). Ein Tipp öffnet die Liste bzw. den Eintrag. Der
+    verknüpfte Eintrag zeigt das auch – „↩ … verknüpft von“ – und kann die Verknüpfung dort lösen. Namen sind
+    immer die aktuellen; wird ein Eintrag verschoben, geht die Verknüpfung mit. Was jemand nicht sehen darf,
+    erscheint als „Nicht verfügbar“.
   - **Ziehen und Einfügen** (Rechner): Dateien auf einen Eintrag ziehen hängt sie an, auf freie Fläche legt
     je Datei einen neuen Eintrag mit ihrem Namen an (auch im Arbeitsmodus, auch auf die offenen Details).
     `Strg+V` mit einem Bild oder kopierten Dateien hängt sie an die offenen Details bzw. den markierten

@@ -1,5 +1,6 @@
 import {
   addLinkPatch,
+  addRefPatch,
   itemAttachments,
   placeLabel,
   placeUrl,
@@ -12,15 +13,19 @@ import {
   type FileAttachment,
   type ItemRow,
   type PlaceData,
+  type RefAttachment,
 } from '@shopping/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { updateItem } from '../actions';
 import { attachFiles, useFileSrc, usePendingUpload } from '../files';
 import { attachHere, attachPlace, mobile, searchPlaces } from '../places';
+import { openRef, refCandidates, useBacklinks, useRefTarget } from '../refs';
+import { LIST_TYPE_LABEL } from './NewListDialog';
 
-type Adding = null | 'menu' | 'link' | 'place';
+type Adding = null | 'menu' | 'link' | 'place' | 'ref';
 
-const attachmentLabel = (a: Attachment) => (a.type === 'link' ? (a.title ?? a.url) : a.type === 'place' ? placeLabel(a) : a.name);
+const attachmentLabel = (a: Attachment) =>
+  a.type === 'link' ? (a.title ?? a.url) : a.type === 'place' ? placeLabel(a) : a.type === 'ref' ? 'Verknüpfung' : a.name;
 
 /**
  * The attachments of an entry in its details: without any just a button, otherwise exactly the ones there
@@ -29,6 +34,7 @@ const attachmentLabel = (a: Attachment) => (a.type === 'link' ? (a.title ?? a.ur
  */
 export function Attachments({ item }: { item: ItemRow }) {
   const all = itemAttachments(item);
+  const backlinks = useBacklinks(item.id);
   const pictures = all.filter((a): a is FileAttachment => a.type === 'file' && isImage(a));
   const rest = all.filter((a) => !(a.type === 'file' && isImage(a)));
   const [adding, setAdding] = useState<Adding>(null);
@@ -64,7 +70,7 @@ export function Attachments({ item }: { item: ItemRow }) {
           ))}
         </ul>
       )}
-      {rest.length > 0 && (
+      {(rest.length > 0 || backlinks.length > 0) && (
         <ul className="attachments__list">
           {rest.map((a) => (
             <li key={a.id} className={`attachment attachment--${a.type}`}>
@@ -78,6 +84,8 @@ export function Attachments({ item }: { item: ItemRow }) {
                 </a>
               ) : a.type === 'file' ? (
                 <FileLink file={a} />
+              ) : a.type === 'ref' ? (
+                <RefLink target={a} />
               ) : (
                 <a href={placeUrl(a, mobile)} target="_blank" rel="noopener noreferrer" className="attachment__main">
                   <span aria-hidden>📍</span>
@@ -88,6 +96,20 @@ export function Attachments({ item }: { item: ItemRow }) {
                 </a>
               )}
               <button type="button" className="attachment__remove" aria-label={`Anhang entfernen: ${attachmentLabel(a)}`} onClick={() => remove(a)}>
+                ×
+              </button>
+            </li>
+          ))}
+          {/* Links other entries have to this one: shown here too, removed from there. */}
+          {backlinks.map(({ from, ref }) => (
+            <li key={`${from.id}:${ref.id}`} className="attachment attachment--ref attachment--back">
+              <RefLink target={{ listId: from.listId, itemId: from.id }} back />
+              <button
+                type="button"
+                className="attachment__remove"
+                aria-label={`Verknüpfung lösen: ${from.name}`}
+                onClick={() => void updateItem(from.id, removeAttachmentPatch(from, ref.id))}
+              >
                 ×
               </button>
             </li>
@@ -114,6 +136,9 @@ export function Attachments({ item }: { item: ItemRow }) {
           <button type="button" className="chip" onClick={() => file.current?.click()}>
             📄 Datei
           </button>
+          <button type="button" className="chip" onClick={() => setAdding('ref')}>
+            🧷 Verknüpfung
+          </button>
           <button type="button" className="link" onClick={() => setAdding(null)}>
             Abbrechen
           </button>
@@ -121,6 +146,7 @@ export function Attachments({ item }: { item: ItemRow }) {
       )}
       {adding === 'link' && <LinkForm item={item} onDone={() => setAdding(null)} />}
       {adding === 'place' && <PlaceForm item={item} onDone={() => setAdding(null)} />}
+      {adding === 'ref' && <RefForm item={item} onDone={() => setAdding(null)} />}
       {/* On phones "Foto" offers the camera; both pick several at once. */}
       <input
         ref={photo}
@@ -346,6 +372,100 @@ function PlaceForm({ item, onDone }: { item: ItemRow; onDone: () => void }) {
         </ul>
       )}
       {note && <p className="muted attachments__note">{note}</p>}
+    </div>
+  );
+}
+
+/** A link to a list or entry: its current name, where it is; a tap goes there (an entry opens). */
+function RefLink({ target, back = false }: { target: Pick<RefAttachment, 'listId' | 'itemId'>; back?: boolean }) {
+  const found = useRefTarget(target);
+  if (found === undefined) return <span className="attachment__main" />;
+  const { list, item } = found;
+  const gone = !list || (!!target.itemId && !item);
+  const title = gone ? 'Nicht verfügbar' : item ? item.name : list!.name;
+  const sub = gone
+    ? 'gelöscht oder nicht geteilt'
+    : [
+        back ? 'verknüpft von' : null,
+        item ? list!.name : `${LIST_TYPE_LABEL[list!.listType]}${list!.isTemplate ? ' · Vorlage' : ''}`,
+        item?.checked ? 'erledigt' : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+  return (
+    <button
+      type="button"
+      className={`attachment__main attachment__ref${gone ? ' is-gone' : ''}`}
+      disabled={gone}
+      onClick={() => openRef({ listId: list!.id, ...(item ? { itemId: item.id } : {}) })}
+    >
+      <span aria-hidden>{back ? '↩' : '🧷'}</span>
+      <span className="attachment__text">
+        <span className="attachment__title">{title}</span>
+        <span className="attachment__sub">{sub}</span>
+      </span>
+    </button>
+  );
+}
+
+/** Search a list or an entry (any list this device knows) and link it. */
+function RefForm({ item, onDone }: { item: ItemRow; onDone: () => void }) {
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<Awaited<ReturnType<typeof refCandidates>>>([]);
+  useEffect(() => {
+    let current = true;
+    void refCandidates(q, item).then((h) => current && setHits(h));
+    return () => {
+      current = false;
+    };
+  }, [q, item.id]);
+  const pick = (h: (typeof hits)[number]) => {
+    const patch = addRefPatch(item, { listId: h.list.id, ...(h.item ? { itemId: h.item.id } : {}) });
+    if (patch) void updateItem(item.id, patch);
+    onDone();
+  };
+  return (
+    <div className="attachments__form attachments__form--place">
+      <div className="attachments__row">
+        <input
+          type="search"
+          autoFocus
+          aria-label="Liste oder Eintrag suchen"
+          placeholder="Liste oder Eintrag suchen, z. B. Gans"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              e.stopPropagation();
+              if (hits[0]) pick(hits[0]);
+            } else if (e.key === 'Escape') {
+              e.stopPropagation();
+              onDone();
+            }
+          }}
+        />
+        <button type="button" className="link" onClick={onDone}>
+          Abbrechen
+        </button>
+      </div>
+      {hits.length > 0 ? (
+        <ul className="attachments__hits" role="listbox" aria-label="Gefundene Listen und Einträge">
+          {hits.map((h, i) => (
+            <li key={h.item?.id ?? h.list.id}>
+              <button type="button" role="option" aria-selected={i === 0} className="attachments__hit" onClick={() => pick(h)}>
+                <span className="attachment__title">
+                  {h.item ? '' : '☰ '}
+                  {h.item?.name ?? h.list.name}
+                </span>
+                <span className="attachment__sub">{h.item ? h.list.name : LIST_TYPE_LABEL[h.list.listType]}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        q.trim() && <p className="muted attachments__note">Nichts gefunden</p>
+      )}
     </div>
   );
 }

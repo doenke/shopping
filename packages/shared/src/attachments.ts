@@ -2,7 +2,8 @@ import type { ItemRow } from './model.js';
 import { itemUrl, withUrl } from './links.js';
 
 /**
- * Attachments of an entry, any list type: links, places and files (pictures are files with an image type).
+ * Attachments of an entry, any list type: links, places, files (pictures are files with an image type) and
+ * references to another list or entry (shown on both entries: the other one finds it as "verknüpft von").
  *
  * They live in `attributes.attachments`, but every attachment has an own clock (`hlc["att:<id>"]`) and is
  * only changed through the `attachments` part of an item patch ({ id: attachment } adds or changes,
@@ -36,7 +37,12 @@ export type PlaceAttachment = AttachmentBase & { type: 'place' } & PlaceData;
  * itself may still be on its way (offline queue of the device that attached it).
  */
 export type FileAttachment = AttachmentBase & { type: 'file'; fileId: string; name: string; mime: string; size: number };
-export type Attachment = LinkAttachment | PlaceAttachment | FileAttachment;
+/**
+ * A reference to another list (`itemId` missing) or to an entry of a list. Only the ids are stored: names
+ * are always the current ones, and whoever cannot see the target sees "nicht verfügbar".
+ */
+export type RefAttachment = AttachmentBase & { type: 'ref'; listId: string; itemId?: string };
+export type Attachment = LinkAttachment | PlaceAttachment | FileAttachment | RefAttachment;
 export type AttachmentType = Attachment['type'];
 
 /** The id the item's first link (attributes.url) has as an attachment. */
@@ -66,6 +72,14 @@ export function toAttachment(v: unknown): Attachment | null {
     a.size >= 0
   ) {
     return { ...base, type: 'file', fileId: a.fileId, name: a.name.slice(0, 200) || 'Datei', mime: a.mime.slice(0, 100), size: a.size };
+  }
+  if (
+    a.type === 'ref' &&
+    typeof a.listId === 'string' &&
+    UUID.test(a.listId) &&
+    (a.itemId === undefined || (typeof a.itemId === 'string' && UUID.test(a.itemId)))
+  ) {
+    return { ...base, type: 'ref', listId: a.listId, ...(a.itemId ? { itemId: a.itemId } : {}) };
   }
   return null;
 }
@@ -129,7 +143,34 @@ export function itemPlaces(item: Pick<ItemRow, 'attributes'>): PlaceAttachment[]
   return stored(item.attributes).filter((a): a is PlaceAttachment => a.type === 'place');
 }
 
-/** One small symbol per kind of attachment the entry has (🔗, 📍, 🖼, 📄), for tiles and rows. */
+/** The references of an entry to other lists and entries. */
+export function itemRefs(item: Pick<ItemRow, 'attributes'>): RefAttachment[] {
+  return stored(item.attributes).filter((a): a is RefAttachment => a.type === 'ref');
+}
+
+/** The patch that links an entry to another list or entry (nothing if that link is there already). */
+export function addRefPatch(
+  item: Pick<ItemRow, 'attributes'>,
+  target: { listId: string; itemId?: string },
+  by?: string | null,
+): { attachments: AttachmentChanges } | null {
+  if (itemRefs(item).some((r) => r.listId === target.listId && r.itemId === target.itemId)) return null;
+  const id = newAttachmentId();
+  return {
+    attachments: {
+      [id]: {
+        id,
+        type: 'ref',
+        listId: target.listId,
+        ...(target.itemId ? { itemId: target.itemId } : {}),
+        at: new Date().toISOString(),
+        ...(by ? { by } : {}),
+      },
+    },
+  };
+}
+
+/** One small symbol per kind of attachment the entry has (🔗, 📍, 🖼, 📄, 🧷), for tiles and rows. */
 export function attachmentBadges(item: Pick<ItemRow, 'attributes'>): string[] {
   const all = itemAttachments(item);
   const types = new Set(all.map((a) => a.type));
@@ -139,6 +180,7 @@ export function attachmentBadges(item: Pick<ItemRow, 'attributes'>): string[] {
     ...(types.has('place') ? ['📍'] : []),
     ...(files.some(isImage) ? ['🖼'] : []),
     ...(files.some((f) => !isImage(f)) ? ['📄'] : []),
+    ...(types.has('ref') ? ['🧷'] : []),
   ];
 }
 

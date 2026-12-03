@@ -361,3 +361,19 @@ section.listview {
   outline: 3px dashed var(--primary);
   outline-offset: -6px;
 }
+
+/* Links to other lists and entries (🧷), and the ones pointing here (↩) */
+button.attachment__ref {
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.attachment__ref.is-gone {
+  cursor: default;
+  opacity: 0.6;
+}
+.attachment--back {
+  border-style: dashed;
+}

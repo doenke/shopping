@@ -1,5 +1,9 @@
 import {
   comparePositions,
+  itemAttachments,
+  itemRefs,
+  URL_ATTACHMENT_ID,
+  type AttachmentChanges,
   generateKeyBetween,
   categoriesFor,
   defaultVisibility,
@@ -135,10 +139,19 @@ export async function moveItems(ids: string[], targetId: string): Promise<{ orig
     .reduce<string | null>((max, i) => (max === null || i.position > max ? i.position : max), null);
   const created: string[] = [];
   const changes: { id: string; patch: ItemPatch }[] = [];
+  /** Old id → new id, to keep links to the moved entries. */
+  const renamed = new Map<string, string>();
   for (const item of [...items].sort((a, b) => comparePositions(a.position, b.position))) {
     const id = crypto.randomUUID();
+    renamed.set(item.id, id);
     last = generateKeyBetween(last, null);
-    const { status: _s, davName: _d, icalUid: _u, ...attributes } = item.attributes;
+    const { status: _s, davName: _d, icalUid: _u, attachments: _a, ...attributes } = item.attributes;
+    // Attachments travel apart from the attributes (each with its own clock).
+    const attachments: AttachmentChanges = Object.fromEntries(
+      itemAttachments(item)
+        .filter((a) => a.id !== URL_ATTACHMENT_ID)
+        .map((a) => [a.id, a]),
+    );
     changes.push({
       id,
       patch: {
@@ -152,11 +165,22 @@ export async function moveItems(ids: string[], targetId: string): Promise<{ orig
         position: last,
         optional: item.optional,
         attributes,
+        ...(Object.keys(attachments).length ? { attachments } : {}),
         ...(item.checked ? { checked: true } : {}),
       },
     });
     changes.push({ id: item.id, patch: { deleted: true } });
     created.push(id);
+  }
+  // Entries linking to a moved one now point to its copy.
+  const linking = await db.items.filter((i) => !i.deleted && itemRefs(i).some((r) => !!r.itemId && renamed.has(r.itemId))).toArray();
+  for (const from of linking) {
+    const fix: AttachmentChanges = {};
+    for (const r of itemRefs(from)) if (r.itemId && renamed.has(r.itemId)) fix[r.id] = { ...r, itemId: renamed.get(r.itemId)!, listId: targetId };
+    // The moved entry itself already carries its (fixed) links in its copy.
+    const own = changes.find((c) => c.id === renamed.get(from.id));
+    if (own) own.patch.attachments = { ...own.patch.attachments, ...fix };
+    else changes.push({ id: from.id, patch: { attachments: fix } });
   }
   await sync.mutateItems(changes);
   return { originals: items, created };

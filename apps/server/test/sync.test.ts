@@ -127,6 +127,16 @@ describe('sync', () => {
     expect(r.rejected).toHaveLength(1);
   });
 
+  it('keeps a link to another entry as an attachment', async () => {
+    const other = randomUUID();
+    const ref = { id: 'r1', type: 'ref', at: new Date().toISOString(), listId, itemId: other };
+    const item = annaClient.item(randomUUID(), { listId, name: 'Gans', position: 'a5' });
+    const r = await push(anna, [item, annaClient.item(item.id, { attachments: { r1: ref } })]);
+    expect(r.rejected).toEqual([]);
+    const row = (await pull(anna)).items.find((i) => i.id === item.id)!;
+    expect(row.attributes.attachments).toEqual([expect.objectContaining({ type: 'ref', listId, itemId: other })]);
+  });
+
   it('pushes changes to other members in real time', async () => {
     const address = await t.app.listen({ port: 0, host: '127.0.0.1' });
     const ws = new WebSocket(`${address.replace('http', 'ws')}/ws`, { headers: { cookie: ben.cookie } });

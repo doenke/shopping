@@ -40,6 +40,14 @@ const AttachmentSchema = z.discriminatedUnion('type', [
     mime: z.string().max(100),
     size: z.number().int().min(0),
   }),
+  z.object({
+    id: z.string().min(1).max(40),
+    at: z.string().max(40),
+    by: z.string().max(64).nullish(),
+    type: z.literal('ref'),
+    listId: z.string().uuid(),
+    itemId: z.string().uuid().optional(),
+  }),
 ]);
 
 export const ListPatchSchema = z

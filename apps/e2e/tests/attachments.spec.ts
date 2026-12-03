@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { login, tile } from './helpers';
+import { login, phone, tile } from './helpers';
 
 /** The own Photon server, as the app's server would answer (the e2e server has none). */
 async function fakePlaces(page: Page) {
@@ -101,4 +101,47 @@ test('a ToDo list as main list; "Standort merken" (app shortcut) puts the locati
   // Taken once: reloading does not save it again.
   await page.reload();
   await expect(page.locator('.work-row', { hasText: 'Parkhaus Mitte' })).toHaveCount(1);
+});
+
+test('links: an entry links another entry and a list; both entries show it, it survives a move', async ({ page }, info) => {
+  await login(page, `Ida ${info.project.name}`);
+  const recipes = await (await page.request.post('/api/v1/lists', { data: { name: 'Rezepte', type: 'memo' } })).json();
+  const menu = await (await page.request.post('/api/v1/lists', { data: { name: 'Menü', type: 'memo' } })).json();
+  await page.request.post('/api/v1/lists', { data: { name: 'Klassiker', type: 'memo' } });
+  await page.request.post(`/api/v1/lists/${recipes.id}/items`, { data: { text: 'Gans' } });
+  await page.request.post(`/api/v1/lists/${menu.id}/items`, { data: { text: 'Erster Feiertag' } });
+  await page.goto(`/#/list/${menu.id}`);
+  await tile(page, 'Erster Feiertag').click({ button: 'right' });
+  const dialog = page.locator('dialog[open]');
+  await dialog.getByRole('button', { name: '📎 Anhang' }).click();
+  await dialog.getByRole('button', { name: '🧷 Verknüpfung' }).click();
+  await dialog.getByRole('searchbox', { name: 'Liste oder Eintrag suchen' }).fill('Gans');
+  await dialog.getByRole('option', { name: /Gans/ }).click();
+  await expect(dialog.locator('.attachment--ref')).toContainText('Gans');
+  await expect(dialog.locator('.attachment--ref')).toContainText('Rezepte');
+  // A whole list, too.
+  await dialog.getByRole('button', { name: '+ Anhang' }).click();
+  await dialog.getByRole('button', { name: '🧷 Verknüpfung' }).click();
+  await dialog.getByRole('searchbox', { name: 'Liste oder Eintrag suchen' }).fill('Klassiker');
+  await dialog.getByRole('option', { name: /Klassiker/ }).click();
+  await expect(dialog.locator('.attachment--ref')).toHaveCount(2);
+
+  // Following the link: the other entry opens – and shows where it is linked from.
+  await dialog.locator('.attachment--ref', { hasText: 'Gans' }).locator('.attachment__ref').click();
+  await expect(page).toHaveURL(new RegExp(recipes.id));
+  const other = page.locator('dialog[open]');
+  await expect(other.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Gans');
+  await expect(other.locator('.attachment--back')).toContainText('Erster Feiertag');
+  await expect(other.locator('.attachment--back')).toContainText('verknüpft von');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+
+  // Moved to another list (desktop: onto the sidebar), the link goes along.
+  if (!phone(page)) {
+    await tile(page, 'Gans').dragTo(page.locator('.sidebar a', { hasText: 'Klassiker' }));
+    await expect(tile(page, 'Gans')).toHaveCount(0);
+    await page.goto(`/#/list/${menu.id}`);
+    await tile(page, 'Erster Feiertag').click({ button: 'right' });
+    await expect(page.locator('dialog[open] .attachment--ref', { hasText: 'Gans' })).toContainText('Klassiker');
+  }
 });

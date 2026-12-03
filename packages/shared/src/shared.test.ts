@@ -19,8 +19,11 @@ import { suggestedProperties } from './properties.js';
 import {
   addLinkPatch,
   addPlacePatch,
+  addRefPatch,
   attachmentBadges,
   itemAttachments,
+  itemRefs,
+  toAttachment,
   itemPlaces,
   placeUrl,
   removeAttachmentPatch,
@@ -775,5 +778,23 @@ describe('attachments', () => {
     expect(itemPlaces(merged)).toHaveLength(1);
     expect(placeUrl(place, false)).toContain('openstreetmap.org');
     expect(placeUrl(place, true)).toMatch(/^geo:53\.55/);
+  });
+
+  it('links to another list or entry: ids only, not twice', () => {
+    const listId = '11111111-1111-4111-8111-111111111111';
+    const itemId = '22222222-2222-4222-8222-222222222222';
+    const item = base();
+    applyItemPatch(item, addRefPatch(item, { listId, itemId })!, '0000000000001-0000-a');
+    applyItemPatch(item, addRefPatch(item, { listId })!, '0000000000002-0000-a');
+    expect(itemRefs(item).map((r) => [r.listId, r.itemId])).toEqual([
+      [listId, itemId],
+      [listId, undefined],
+    ]);
+    // The same link again: nothing to do.
+    expect(addRefPatch(item, { listId, itemId })).toBeNull();
+    expect(attachmentBadges(item)).toEqual(['🧷']);
+    // Only ids that look like ids.
+    expect(toAttachment({ id: 'x', at: '', type: 'ref', listId: 'kaputt' })).toBeNull();
+    expect(toAttachment({ id: 'x', at: '', type: 'ref', listId, itemId: 'kaputt' })).toBeNull();
   });
 });

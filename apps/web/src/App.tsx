@@ -21,7 +21,8 @@ import { Login } from './components/Login';
 import { SECTION_TITLE, Settings } from './components/Settings';
 import { SyncBadge, SyncDot, useSyncInfo } from './components/SyncBadge';
 import { CategoryContext } from './categories';
-import { setMeta } from './db';
+import { db, setMeta } from './db';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { IconContext } from './icons';
 import { navigate, useCatalog, useCategoryRows, useIcons, useItems, useLists, useMe, useMediaQuery, useRemoteChecks, useRoute, useUsers } from './hooks';
 import { sync } from './sync/engine';
@@ -37,6 +38,8 @@ import { useSidebarCollapse } from './sidebarCollapse';
 import { moveInOrder, useListDrag } from './listDrag';
 import { applyModeFromUrl, isWorkList, isWorkMode, setWorkMode, useWorkModeSetting } from './workMode';
 import { ListBadges, OpenCount } from './components/ListBadges';
+import { ItemEditor } from './components/ItemEditor';
+import { setOpenRequest, useOpenRequest } from './refs';
 
 export function App() {
   const me = useMe();
@@ -335,6 +338,7 @@ function Shell({ me }: { me: Me }) {
       {palette && <CommandPalette lists={workMode ? workLists : ordered} onClose={() => setPalette(false)} />}
       {shortcutHelp && <ShortcutHelp onClose={() => setShortcutHelp(false)} />}
       {moving && <MoveDialog ids={moving} fromListId={list?.id} onClose={() => setMoving(null)} />}
+      <LinkedItem users={users} />
       {wide && (
         <button type="button" className="kbd-hint" onClick={() => setShortcutHelp(true)} title="Tastenkürzel anzeigen">
           <kbd>H</kbd> Tastenkürzel <span className="kbd-hint-version">· {__APP_VERSION__}</span>
@@ -575,4 +579,15 @@ function takeHereAction(): boolean {
   url.searchParams.delete('action');
   history.replaceState(null, '', url.pathname + url.search + url.hash);
   return true;
+}
+
+/** An entry opened by following a link (🧷 in the attachments): its details over its list. */
+function LinkedItem({ users }: { users: ReturnType<typeof useUsers> }) {
+  const id = useOpenRequest();
+  const lists = useLists();
+  const found = useLiveQuery(async () => (id ? ((await db.items.get(id)) ?? null) : null), [id]);
+  const items = useItems(found?.listId);
+  const list = found ? lists.find((l) => l.id === found.listId) : undefined;
+  if (!id || !found || found.deleted || !list) return null;
+  return <ItemEditor key={found.id} item={found} list={list} items={items} users={users} onClose={() => setOpenRequest(null)} />;
 }
