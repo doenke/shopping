@@ -23,6 +23,7 @@ import {
   type ListRow,
   type ListType,
   type UserInfo,
+  addRefPatch,
 } from '@shopping/shared';
 import { Attachments } from './Attachments';
 import { useFileDropOn } from '../files';
@@ -125,7 +126,7 @@ export function ItemEditor({ item, list, items = [], users, onClose }: Props) {
     if (!target) return;
     const n = name.trim() || item.name;
     const hit = groceries.match(n, false);
-    await addItems(target.id, [
+    const [added] = await addItems(target.id, [
       {
         name: hit?.name ?? n,
         catalogItemId: hit?.id ?? null,
@@ -136,6 +137,9 @@ export function ItemEditor({ item, list, items = [], users, onClose }: Props) {
         sources: [{ type: 'list', label: list.name }],
       },
     ]);
+    // Linked: the entry shows what is bought already ("🛒 1/1").
+    const link = added && addRefPatch(item, { listId: target.id, itemId: added.id });
+    if (link) await updateItem(item.id, link);
     setShoppingDone(target.name);
   };
 

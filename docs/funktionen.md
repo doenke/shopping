@@ -73,7 +73,8 @@
   ausblenden“ pro Liste), Fortschritt „12 von 30 eingepackt“, gruppiert nach Kategorie, **Packstück** oder
   **Person**. Neue Packlisten entstehen aus Packvorlagen, fertige kommen ins Archiv.
 - **Auf die Einkaufsliste** (oder eine Vorlage): im Editor *🛒 Auf Einkaufsliste setzen …* – mit passender
-  Lebensmittel-Kategorie und dem Vermerk, für welche Packliste.
+  Lebensmittel-Kategorie und dem Vermerk, für welche Packliste. Der Einkauf ist dann mit dem Packlisten-Eintrag verknüpft:
+  die Kachel zeigt „🛒 0/1“, gekauft ein grünes „🛒 ✓“ – so sieht man, was erst noch besorgt werden muss.
 
 ## Merklisten
 
@@ -184,8 +185,8 @@ Rechtsklick aufs Taskleisten-Icon „Arbeitsmodus“ und „Einkaufslisten“ al
     zusammengelegt (500 g + 1 kg Äpfel) und verknüpft. Gekauftes/Erledigtes ist durchgestrichen.
     Auf **ToDo-Zeilen und -Karten** steht die Summe je Listenart: 🛒 Einkauf, 🧳 Packliste, ☑ Aufgaben,
     📌 Merkliste – z. B. „🛒 1/5“ (1 von 5 gekauft, alle Einkaufslisten zusammen), ganz abgehakt ein grünes
-    „✓“. Gezählt werden die verknüpften Einträge einer Liste; ist nur die ganze Liste verknüpft, alle ihre
-    Einträge.
+    „✓“, ebenso auf den Kacheln von **Pack- und Merklisten**. Gezählt werden die verknüpften Einträge einer
+    Liste; ist nur die ganze Liste verknüpft, alle ihre Einträge.
   - **Ziehen und Einfügen** (Rechner): Dateien auf einen Eintrag ziehen hängt sie an, auf freie Fläche legt
     je Datei einen neuen Eintrag mit ihrem Namen an (auch im Arbeitsmodus, auch auf die offenen Details).
     `Strg+V` mit einem Bild oder kopierten Dateien hängt sie an die offenen Details bzw. den markierten

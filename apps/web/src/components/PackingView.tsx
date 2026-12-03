@@ -1,3 +1,5 @@
+import { useRefSummaries } from '../refs';
+import { RefChips } from './RefChips';
 import { comparePositions } from '@shopping/shared';
 import { useCustomCategories } from '../categories';
 import {
@@ -79,6 +81,7 @@ export const PackingView = forwardRef<HTMLInputElement, Props>(function PackingV
   const [editing, setEditing] = useState<string | null>(null);
   // Drag a link onto an entry (adds it there) or onto free space (new entry).
   const linkDrop = useLinkDrop(list.id, items);
+  const refSums = useRefSummaries(items);
   /** Multi-person item being ticked off ("Für wen?"). */
   const [checking, setChecking] = useState<string | null>(null);
   const [undo, setUndo] = useState<Entry | null>(null);
@@ -243,6 +246,7 @@ export const PackingView = forwardRef<HTMLInputElement, Props>(function PackingV
                     variant={entryPacked(e) ? 'packed' : 'open'}
                     extra={extraOf(e)}
                     people={!e.person && itemPersons(e.item).length ? <PeopleDots item={e.item} /> : undefined}
+                    refs={refSums.has(e.item.id) ? <RefChips summaries={refSums.get(e.item.id)} /> : undefined}
                     badge={remote ? `✓ ${users.get(remote.by)?.displayName ?? ''}`.trim() : undefined}
                     badgeUser={remote ? users.get(remote.by) : undefined}
                     onTap={() => tap(e)}

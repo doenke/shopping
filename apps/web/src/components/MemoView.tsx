@@ -1,3 +1,5 @@
+import { useRefSummaries } from '../refs';
+import { RefChips } from './RefChips';
 import { comparePositions } from '@shopping/shared';
 import { useTileView } from '../hooks';
 import { itemUrl, listDescription, packingInfo, type CatalogIndex, type ItemRow, type ListRow, type UserInfo } from '@shopping/shared';
@@ -42,6 +44,7 @@ export const MemoView = forwardRef<HTMLInputElement, Props>(function MemoView({ 
   const [editing, setEditing] = useState<string | null>(null);
   // Drag a link onto an entry (adds it there) or onto free space (new entry).
   const linkDrop = useLinkDrop(list.id, items);
+  const refSums = useRefSummaries(items);
   const [undo, setUndo] = useState<ItemRow | null>(null);
   const [showDone, setShowDone] = useState(false);
   const [groupBy, setGroupBy] = useState<GroupBy>(() => loadGroupBy(list.id));
@@ -133,6 +136,7 @@ export const MemoView = forwardRef<HTMLInputElement, Props>(function MemoView({ 
                   item={item}
                   url={itemUrl(item)}
                   extra={extraOf(item)}
+                  refs={refSums.has(item.id) ? <RefChips summaries={refSums.get(item.id)} /> : undefined}
                   fading={!!remote}
                   badge={remote ? `✓ ${users.get(remote.by)?.displayName ?? ''}`.trim() : undefined}
                   badgeUser={remote ? users.get(remote.by) : undefined}

@@ -207,3 +207,24 @@ test('links: ToDo rows and cards add up the linked lists – 🛒 1/2, a green t
     await expect(page.locator('.kanban-card', { hasText: 'Gans braten' }).locator('.ref-chip')).toHaveText('🛒 ✓');
   }
 });
+
+test('links: from a packing list onto the shopping list – linked, the tile says when it is bought', async ({ page }, info) => {
+  await login(page, `Lou ${info.project.name}`);
+  const shop = await (await page.request.post('/api/v1/lists', { data: { name: 'Vor der Reise' } })).json();
+  const trip = await (await page.request.post('/api/v1/lists', { data: { name: 'Urlaub', type: 'packing' } })).json();
+  await page.request.post(`/api/v1/lists/${trip.id}/items`, { data: { text: 'Sonnencreme' } });
+  await page.goto(`/#/list/${trip.id}`);
+  const sun = page.locator('.tile', { has: page.locator('.tile__name', { hasText: /^Sonnencreme$/ }) });
+  await sun.click({ button: 'right' });
+  const dialog = page.locator('dialog[open]');
+  await dialog.getByRole('button', { name: '🛒 Auf Einkaufsliste setzen …' }).click();
+  await dialog.getByRole('combobox', { name: 'Einkaufsliste' }).selectOption(shop.id);
+  await dialog.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(dialog).toContainText('Steht jetzt auf „Vor der Reise“');
+  await expect(dialog.locator('.attachment-group')).toContainText('Sonnencreme');
+  await page.keyboard.press('Escape');
+  await expect(sun.locator('.ref-chip')).toHaveText('🛒 0/1');
+  const [bought] = (await (await page.request.get(`/api/v1/lists/${shop.id}`)).json()).items as { id: string }[];
+  await page.request.post(`/api/v1/items/${bought!.id}/check`);
+  await expect(sun.locator('.ref-chip')).toHaveText('🛒 ✓');
+});
