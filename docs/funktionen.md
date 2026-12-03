@@ -110,6 +110,8 @@ Die **Reihenfolge** ändert sich durch **Ziehen** einer Zeile auf eine andere de
 mit der Maus an der ganzen Zeile, auf dem Handy am Griff ⠿ rechts); eine Linie zeigt, wo sie landet. Die
 Fälligkeit geht vor: umsortiert wird unter Aufgaben mit demselben Datum (bzw. ohne Datum). Die Reihenfolge
 gilt für alle und in jeder Gruppierung.
+In den **Details** hakt *☑ Erledigt* ab und *↺ Wieder offen* holt eine erledigte Aufgabe zurück (auch
+in Details, die über eine Verknüpfung geöffnet wurden).
 Die **Breite der Details** rechts lässt sich am linken Rand mit der Maus ziehen (pro Gerät gemerkt,
 Doppelklick stellt den Standard wieder her).
 
@@ -176,6 +178,10 @@ Rechtsklick aufs Taskleisten-Icon „Arbeitsmodus“ und „Einkaufslisten“ al
     verknüpfte Eintrag zeigt das auch – „↩ … verknüpft von“ – und kann die Verknüpfung dort lösen. Namen sind
     immer die aktuellen; wird ein Eintrag verschoben, geht die Verknüpfung mit. Was jemand nicht sehen darf,
     erscheint als „Nicht verfügbar“.
+    Verknüpfungen stehen **nach Liste gruppiert**; ist die ganze Liste verknüpft, ist sie der Gruppenkopf und
+    hat ein Feld **„+ Auf … setzen“**: Was dort eingetippt wird (wie in der Liste, mit Menge, `;` trennt),
+    kommt auf die Liste – mit „Für: <Eintrag>“ – und ist sofort verknüpft. Schon Vorhandenes wird
+    zusammengelegt (500 g + 1 kg Äpfel) und verknüpft. Gekauftes/Erledigtes ist durchgestrichen.
   - **Ziehen und Einfügen** (Rechner): Dateien auf einen Eintrag ziehen hängt sie an, auf freie Fläche legt
     je Datei einen neuen Eintrag mit ihrem Namen an (auch im Arbeitsmodus, auch auf die offenen Details).
     `Strg+V` mit einem Bild oder kopierten Dateien hängt sie an die offenen Details bzw. den markierten

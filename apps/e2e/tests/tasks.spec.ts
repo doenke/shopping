@@ -384,3 +384,17 @@ test('tasks by voice: 🎤 in the field for new tasks', async ({ page }, info) =
   await field.press('Enter');
   await expect(page.locator('.work-row', { hasText: 'Reifen wechseln' })).toContainText('Morgen');
 });
+
+test('task details: done, and open again', async ({ page }, info) => {
+  await login(page, `Ulla ${info.project.name}`);
+  const list = await (await page.request.post('/api/v1/lists', { data: { name: 'Fest', type: 'todo' } })).json();
+  await page.request.post(`/api/v1/lists/${list.id}/items`, { data: { items: ['Tisch decken'] } });
+  await page.goto(`/#/list/${list.id}`);
+  await page.locator('.work-row', { hasText: 'Tisch decken' }).click();
+  const details = page.locator('.work-detail');
+  await details.getByRole('button', { name: '☑ Erledigt' }).click();
+  await expect(page.locator('.work-table')).toContainText('Erledigt (1)');
+  await details.getByRole('button', { name: '↺ Wieder offen' }).click();
+  await expect(page.locator('.work-table')).not.toContainText('Erledigt (1)');
+  await expect(page.locator('.work-row', { hasText: 'Tisch decken' })).not.toHaveClass(/work-row--done/);
+});

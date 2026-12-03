@@ -1,7 +1,11 @@
 import {
   addLinkPatch,
   addRefPatch,
+  formatAmounts,
   itemAttachments,
+  itemRefs,
+  parseInput,
+  type AttachmentChanges,
   placeLabel,
   placeUrl,
   removeAttachmentPatch,
@@ -16,7 +20,8 @@ import {
   type RefAttachment,
 } from '@shopping/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { updateItem } from '../actions';
+import { addItems, updateItem } from '../actions';
+import { useCatalog } from '../hooks';
 import { attachFiles, useFileSrc, usePendingUpload } from '../files';
 import { attachHere, attachPlace, mobile, searchPlaces } from '../places';
 import { openRef, refCandidates, useBacklinks, useRefTarget } from '../refs';
@@ -36,7 +41,8 @@ export function Attachments({ item }: { item: ItemRow }) {
   const all = itemAttachments(item);
   const backlinks = useBacklinks(item.id);
   const pictures = all.filter((a): a is FileAttachment => a.type === 'file' && isImage(a));
-  const rest = all.filter((a) => !(a.type === 'file' && isImage(a)));
+  const rest = all.filter((a) => !(a.type === 'file' && isImage(a)) && a.type !== 'ref');
+  const groups = refGroups(all.filter((a): a is RefAttachment => a.type === 'ref'));
   const [adding, setAdding] = useState<Adding>(null);
   const [viewing, setViewing] = useState<FileAttachment | null>(null);
   const closeView = useCallback(() => setViewing(null), []);
@@ -70,7 +76,7 @@ export function Attachments({ item }: { item: ItemRow }) {
           ))}
         </ul>
       )}
-      {(rest.length > 0 || backlinks.length > 0) && (
+      {(rest.length > 0 || groups.length > 0 || backlinks.length > 0) && (
         <ul className="attachments__list">
           {rest.map((a) => (
             <li key={a.id} className={`attachment attachment--${a.type}`}>
@@ -84,9 +90,7 @@ export function Attachments({ item }: { item: ItemRow }) {
                 </a>
               ) : a.type === 'file' ? (
                 <FileLink file={a} />
-              ) : a.type === 'ref' ? (
-                <RefLink target={a} />
-              ) : (
+              ) : a.type === 'ref' ? null : (
                 <a href={placeUrl(a, mobile)} target="_blank" rel="noopener noreferrer" className="attachment__main">
                   <span aria-hidden>📍</span>
                   <span className="attachment__text">
@@ -99,6 +103,10 @@ export function Attachments({ item }: { item: ItemRow }) {
                 ×
               </button>
             </li>
+          ))}
+          {/* Links to lists and their entries, by list: a linked list heads its group. */}
+          {groups.map((g) => (
+            <RefGroup key={g.listId} item={item} group={g} onRemove={remove} />
           ))}
           {/* Links other entries have to this one: shown here too, removed from there. */}
           {backlinks.map(({ from, ref }) => (
@@ -377,7 +385,7 @@ function PlaceForm({ item, onDone }: { item: ItemRow; onDone: () => void }) {
 }
 
 /** A link to a list or entry: its current name, where it is; a tap goes there (an entry opens). */
-function RefLink({ target, back = false }: { target: Pick<RefAttachment, 'listId' | 'itemId'>; back?: boolean }) {
+function RefLink({ target, back = false, inGroup = false }: { target: Pick<RefAttachment, 'listId' | 'itemId'>; back?: boolean; inGroup?: boolean }) {
   const found = useRefTarget(target);
   if (found === undefined) return <span className="attachment__main" />;
   const { list, item } = found;
@@ -387,19 +395,20 @@ function RefLink({ target, back = false }: { target: Pick<RefAttachment, 'listId
     ? 'gelöscht oder nicht geteilt'
     : [
         back ? 'verknüpft von' : null,
-        item ? list!.name : `${LIST_TYPE_LABEL[list!.listType]}${list!.isTemplate ? ' · Vorlage' : ''}`,
-        item?.checked ? 'erledigt' : null,
+        // In a group the list is the head: an entry says how much instead.
+        item ? (inGroup ? formatAmounts(item.amounts) || null : list!.name) : `${LIST_TYPE_LABEL[list!.listType]}${list!.isTemplate ? ' · Vorlage' : ''}`,
+        item?.checked ? (list!.listType === 'shopping' ? '✓ gekauft' : list!.listType === 'packing' ? '✓ eingepackt' : '✓ erledigt') : null,
       ]
         .filter(Boolean)
         .join(' · ');
   return (
     <button
       type="button"
-      className={`attachment__main attachment__ref${gone ? ' is-gone' : ''}`}
+      className={`attachment__main attachment__ref${gone ? ' is-gone' : ''}${item?.checked ? ' is-checked' : ''}`}
       disabled={gone}
       onClick={() => openRef({ listId: list!.id, ...(item ? { itemId: item.id } : {}) })}
     >
-      <span aria-hidden>{back ? '↩' : '🧷'}</span>
+      <span aria-hidden>{back ? '↩' : inGroup ? '·' : '🧷'}</span>
       <span className="attachment__text">
         <span className="attachment__title">{title}</span>
         <span className="attachment__sub">{sub}</span>
@@ -467,5 +476,103 @@ function RefForm({ item, onDone }: { item: ItemRow; onDone: () => void }) {
         q.trim() && <p className="muted attachments__note">Nichts gefunden</p>
       )}
     </div>
+  );
+}
+
+interface RefGroupData {
+  listId: string;
+  /** The link to the whole list, if there is one: it heads the group. */
+  list: RefAttachment | null;
+  items: RefAttachment[];
+}
+
+/** Links by list, in the order they were made. */
+function refGroups(refs: RefAttachment[]): RefGroupData[] {
+  const groups = new Map<string, RefGroupData>();
+  for (const r of refs) {
+    const g = groups.get(r.listId) ?? { listId: r.listId, list: null, items: [] };
+    if (r.itemId) g.items.push(r);
+    else g.list ??= r;
+    groups.set(r.listId, g);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * One list and the linked entries of it. A linked list gets a field: what is typed there goes onto that
+ * list ("Für: <this entry>") and is linked here right away.
+ */
+function RefGroup({ item, group, onRemove }: { item: ItemRow; group: RefGroupData; onRemove: (a: Attachment) => void }) {
+  const target = useRefTarget({ listId: group.listId });
+  const index = useCatalog().index;
+  const [text, setText] = useState('');
+  const list = target?.list;
+  const add = async () => {
+    if (!list || !text.trim()) return;
+    const parsed = parseInput(text, index, list.listType).map((p) => ({ ...p, sources: [{ type: 'list' as const, label: item.name }] }));
+    if (!parsed.length) return;
+    setText('');
+    const changes = await addItems(list.id, parsed);
+    // Link what was added (or what it was merged into), each entry once.
+    const linked = new Set(itemRefs(item).map((r) => r.itemId));
+    const attachments: AttachmentChanges = {};
+    for (const c of changes) {
+      if (linked.has(c.id)) continue;
+      linked.add(c.id);
+      Object.assign(attachments, addRefPatch({ attributes: {} }, { listId: list.id, itemId: c.id })!.attachments);
+    }
+    if (Object.keys(attachments).length) await updateItem(item.id, { attachments });
+  };
+  return (
+    <li className="attachment-group" aria-label={list ? `Verknüpft: ${list.name}` : 'Verknüpfte Liste'}>
+      <div className={`attachment attachment-group__head${group.list ? ' attachment--ref' : ''}`}>
+        <RefLink target={{ listId: group.listId }} />
+        {group.list && (
+          <button type="button" className="attachment__remove" aria-label={`Anhang entfernen: ${list?.name ?? 'Liste'}`} onClick={() => onRemove(group.list!)}>
+            ×
+          </button>
+        )}
+      </div>
+      {group.items.length > 0 && (
+        <ul className="attachment-group__items">
+          {group.items.map((r) => (
+            <RefRow key={r.id} target={r} onRemove={() => onRemove(r)} />
+          ))}
+        </ul>
+      )}
+      {group.list && list && !list.archivedAt && (
+        <input
+          className="attachment-group__add"
+          aria-label={`Auf „${list.name}“ setzen`}
+          placeholder={`+ Auf „${list.name}“ setzen …`}
+          value={text}
+          enterKeyHint="done"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              // Not the details' own form.
+              e.preventDefault();
+              e.stopPropagation();
+              void add();
+            } else if (e.key === 'Escape' && text) {
+              e.stopPropagation();
+              setText('');
+            }
+          }}
+        />
+      )}
+    </li>
+  );
+}
+
+function RefRow({ target, onRemove }: { target: RefAttachment; onRemove: () => void }) {
+  const found = useRefTarget(target);
+  return (
+    <li className="attachment attachment--ref attachment--in-group">
+      <RefLink target={target} inGroup />
+      <button type="button" className="attachment__remove" aria-label={`Verknüpfung lösen: ${found?.item?.name ?? 'Eintrag'}`} onClick={onRemove}>
+        ×
+      </button>
+    </li>
   );
 }

@@ -97,6 +97,7 @@ export function TaskDetail({ item, list, items, users, focusTitle, onClose }: Pr
           className={`work-check${item.checked ? ' work-check--on' : ''}`}
           aria-pressed={item.checked}
           aria-label="Erledigt"
+          title={item.checked ? 'Wieder offen' : 'Erledigt'}
           onClick={toggle}
         >
           {item.checked ? '✓' : ''}
@@ -202,6 +203,10 @@ export function TaskDetail({ item, list, items, users, focusTitle, onClose }: Pr
       </dl>
 
       <div className="work-detail__actions">
+        {/* Done: said plainly how to get it back (the round check does the same). */}
+        <button type="button" className="btn" onClick={toggle}>
+          {item.checked ? '↺ Wieder offen' : '☑ Erledigt'}
+        </button>
         <button type="button" className="btn btn--danger-quiet" onClick={remove}>
           Löschen
         </button>

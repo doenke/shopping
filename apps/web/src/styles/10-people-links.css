@@ -377,3 +377,39 @@ button.attachment__ref.is-gone {
 .attachment--back {
   border-style: dashed;
 }
+.attachment-group {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.attachment-group > .attachment,
+.attachment-group .attachment--in-group {
+  border: 0;
+  border-radius: 0;
+}
+.attachment-group__head .attachment__title {
+  font-weight: 600;
+}
+.attachment-group__items {
+  margin: 0;
+  padding: 0 0 0 18px;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.attachment--in-group .attachment__main {
+  padding-block: 4px;
+}
+button.attachment__ref.is-checked .attachment__title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.attachment-group__add {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 8px 12px;
+  background: transparent;
+  font: inherit;
+}

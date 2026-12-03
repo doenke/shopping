@@ -245,8 +245,9 @@ export function ItemEditor({ item, list, items = [], users, onClose }: Props) {
   const allProps = [...new Set([...suggestedProperties(list.listType), ...items.flatMap((i) => i.properties), ...item.properties, ...properties])];
   const sources = Array.isArray(item.attributes.sources) ? (item.attributes.sources as ItemSource[]) : [];
   const checkedBy = item.checkedBy ? users.get(item.checkedBy) : undefined;
-  // Merklisten: a tap on the tile only opens this – done (seen, read, visited) is said here.
-  const doneButton = list.listType === 'memo' && !isTemplate && (
+  // Merklisten: a tap on the tile only opens this – done (seen, read, visited) is said here. ToDo entries
+  // too (e.g. opened through a link): done, and open again.
+  const doneButton = (list.listType === 'memo' || list.listType === 'todo') && !isTemplate && (
     <button
       type="button"
       className="btn"

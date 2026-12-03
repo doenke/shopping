@@ -21,6 +21,10 @@ letzten Release geändert haben. `manifest.json` im Repo bleibt bei `0.0.0`; die
 Pflege: Kommen neue Verzeichnisse zu einer Komponente hinzu, `paths` in `versions.json` ergänzen. Nach
 einem Push die Versionen aus der CI-Zusammenfassung dem Nutzer nennen.
 
+Achtung, Cloud-Sitzungen klonen flach: Dann zählt `version.mjs` zu wenige Tage (`yy` zu klein). Vor dem
+Rechnen `git fetch --unshallow origin` (prüfen mit `git rev-parse --is-shallow-repository`), oder die
+Version aus dem CI-Lauf ablesen (Job `version`).
+
 ## Arbeitsweise
 
 - Antworten an den Nutzer auf Deutsch; direkt auf `main` arbeiten.

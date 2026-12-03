@@ -117,14 +117,14 @@ test('links: an entry links another entry and a list; both entries show it, it s
   await dialog.getByRole('button', { name: '🧷 Verknüpfung' }).click();
   await dialog.getByRole('searchbox', { name: 'Liste oder Eintrag suchen' }).fill('Gans');
   await dialog.getByRole('option', { name: /Gans/ }).click();
-  await expect(dialog.locator('.attachment--ref')).toContainText('Gans');
-  await expect(dialog.locator('.attachment--ref')).toContainText('Rezepte');
+  // Grouped by list: "Rezepte" heads the group (not linked itself), "Gans" in it.
+  await expect(dialog.locator('.attachment-group', { hasText: 'Rezepte' })).toContainText('Gans');
   // A whole list, too.
   await dialog.getByRole('button', { name: '+ Anhang' }).click();
   await dialog.getByRole('button', { name: '🧷 Verknüpfung' }).click();
   await dialog.getByRole('searchbox', { name: 'Liste oder Eintrag suchen' }).fill('Klassiker');
   await dialog.getByRole('option', { name: /Klassiker/ }).click();
-  await expect(dialog.locator('.attachment--ref')).toHaveCount(2);
+  await expect(dialog.locator('.attachment-group')).toHaveCount(2);
 
   // Following the link: the other entry opens – and shows where it is linked from.
   await dialog.locator('.attachment--ref', { hasText: 'Gans' }).locator('.attachment__ref').click();
@@ -142,6 +142,35 @@ test('links: an entry links another entry and a list; both entries show it, it s
     await expect(tile(page, 'Gans')).toHaveCount(0);
     await page.goto(`/#/list/${menu.id}`);
     await tile(page, 'Erster Feiertag').click({ button: 'right' });
-    await expect(page.locator('dialog[open] .attachment--ref', { hasText: 'Gans' })).toContainText('Klassiker');
+    // Now in the group of the linked list "Klassiker".
+    await expect(page.locator('dialog[open] .attachment-group')).toHaveCount(1);
+    await expect(page.locator('dialog[open] .attachment-group')).toContainText('Gans');
   }
+});
+
+test('links: typed into a linked list, the entries go onto it and are linked right away', async ({ page }, info) => {
+  await login(page, `Jo ${info.project.name}`);
+  const shop = await (await page.request.post('/api/v1/lists', { data: { name: 'Einkauf Fest' } })).json();
+  const menu = await (await page.request.post('/api/v1/lists', { data: { name: 'Gerichte', type: 'memo' } })).json();
+  await page.request.post(`/api/v1/lists/${shop.id}/items`, { data: { text: '1 kg Äpfel' } });
+  await page.request.post(`/api/v1/lists/${menu.id}/items`, { data: { text: 'Rotkohl' } });
+  await page.goto(`/#/list/${menu.id}`);
+  await tile(page, 'Rotkohl').click({ button: 'right' });
+  const dialog = page.locator('dialog[open]');
+  await dialog.getByRole('button', { name: '📎 Anhang' }).click();
+  await dialog.getByRole('button', { name: '🧷 Verknüpfung' }).click();
+  await dialog.getByRole('searchbox', { name: 'Liste oder Eintrag suchen' }).fill('Einkauf Fest');
+  await dialog.getByRole('option', { name: /Einkauf Fest/ }).click();
+  const field = dialog.getByRole('textbox', { name: 'Auf „Einkauf Fest“ setzen' });
+  await field.fill('1 Rotkohl; 500 g Äpfel');
+  await field.press('Enter');
+  const group = dialog.locator('.attachment-group', { hasText: 'Einkauf Fest' });
+  await expect(group.locator('.attachment--in-group')).toHaveCount(2);
+  // Merged with what was there: 1,5 kg Äpfel, one entry.
+  await expect(group.locator('.attachment--in-group', { hasText: 'Äpfel' })).toContainText('1,5 kg');
+  await expect(dialog).toBeVisible();
+  // On the list, "Für: Rotkohl".
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/v1/lists/${shop.id}`)).json()).items.map((i: { name: string }) => i.name).sort())
+    .toEqual(['Rotkohl', 'Äpfel']);
 });
