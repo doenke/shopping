@@ -44,7 +44,7 @@ apps/
 packages/
   shared/      Datenmodell, Zod-Schemas, Sync (HLC, Feld-LWW), Einheiten, Kategorien, Parser, Grundkatalog
 custom_components/
-  shopping/    Home-Assistant-Integration (HACS), getestet in ha-tests/
+  shopping/    Home-Assistant-Integration (Marketplace, früher HACS), getestet in ha-tests/
 ```
 
 ## Komponenten

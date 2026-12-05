@@ -60,7 +60,7 @@ App und Home-Assistant-Integration haben getrennte Versionen im Format `x.yy.zzz
 - `zzz` – Nummer des CI-Laufs
 
 Das Image gibt es als `ghcr.io/doenke/shopping:latest` und mit Versionsnummer. Die App zeigt ihre Version
-unten in den Einstellungen und in `/healthz`. Die Integration erscheint in HACS als Release `v…`.
+unten in den Einstellungen und in `/healthz`. Die Integration erscheint im Marketplace (früher HACS) als Release `v…`.
 
 ## Sichern
 

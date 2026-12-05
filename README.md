@@ -131,7 +131,7 @@ Alle Werte stehen kommentiert in [.env.example](.env.example) und in
 
 ## Home Assistant in Kürze
 
-Die Integration installierst du über HACS → ⋮ → *Benutzerdefinierte Repositories*, Typ
+Die Integration installierst du über den Marketplace (früher HACS) → ⋮ → *Benutzerdefinierte Repositories*, Typ
 **Integration**:
 
 ```

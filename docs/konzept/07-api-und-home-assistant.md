@@ -62,7 +62,7 @@ GET    /api/v1/events                         Server-Sent Events
 ## Home Assistant
 
 Die Integration liegt im selben Repo (`custom_components/shopping`, `hacs.json`) und wird in der CI
-in einem echten Home Assistant gegen einen echten Server getestet. HACS installiert sie aus
+in einem echten Home Assistant gegen einen echten Server getestet. Der Marketplace (früher HACS) installiert sie aus
 GitHub-Releases (`shopping.zip`).
 
 - **Einrichten:** Adresse + API-Token. Danach **„Liste hinzufügen“** (Config-Subentry) für jede

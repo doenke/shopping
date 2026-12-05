@@ -22,7 +22,7 @@
 | Icons | keine GPU → Cloudflare-Gratiskontingent mit Tageslimit; Claude (SVG, Vorprüfung) und OpenAI optional mit Monatsgrenze; automatische Freigabe |
 | Daten anderer Listen-Apps | werden **nicht** übernommen |
 | Benachrichtigungen | **keine** – kein Push, keine Mails, keine Chat-Meldungen |
-| Home Assistant | eigene Integration im selben Repo, `todo`-Entitäten, Push via SSE, Listen einzeln hinzufügen, Releases über HACS |
+| Home Assistant | eigene Integration im selben Repo, `todo`-Entitäten, Push via SSE, Listen einzeln hinzufügen, Releases über den Marketplace (früher HACS) |
 | MCP | im Server eingebaut, Streamable HTTP, OAuth 2.1 mit Shopping als Authorization Server |
 | Versionen | `x.yy.zzz` getrennt für App und Integration (Hauptversion, Tage mit Änderungen, CI-Lauf) |
 | Lizenz | MIT |

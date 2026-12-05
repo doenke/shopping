@@ -6,13 +6,13 @@
 
 1. In der App: *Einstellungen → API & Integrationen* ein Token mit „Lesen“ und „Ändern“ erzeugen (für
    Mealie-Aktionen zusätzlich „Mealie-Import“).
-2. HACS → ⋮ → *Benutzerdefinierte Repositories* → diese URL eintragen, Typ **Integration**:
+2. Marketplace (früher HACS) → ⋮ → *Benutzerdefinierte Repositories* → diese URL eintragen, Typ **Integration**:
 
    ```
    https://github.com/doenke/shopping
    ```
 
-   Dann „Shopping“ in HACS suchen, installieren und Home Assistant neu starten.
+   Dann „Shopping“ im Marketplace suchen, installieren und Home Assistant neu starten.
 3. *Einstellungen → Geräte & Dienste → Integration hinzufügen → Shopping*: Adresse und Token.
 4. Bei der Integration **„Liste hinzufügen“** – für jede Liste, die du in Home Assistant brauchst. Es wird
    nichts automatisch angelegt; entfernen geht über ⋮ bei der Liste.
@@ -35,7 +35,7 @@ nach einem neuen.
 
 1. *Einstellungen → Geräte & Dienste → Shopping* → ⋮ → **Löschen**. Damit verschwinden alle To-do-Listen,
    Sensoren und Geräte der Integration; die Listen in Shopping bleiben unberührt.
-2. Wer sie ganz loswerden will: in HACS „Shopping“ → ⋮ → **Entfernen**, dann Home Assistant neu starten.
+2. Wer sie ganz loswerden will: im Marketplace „Shopping“ → ⋮ → **Entfernen**, dann Home Assistant neu starten.
 3. In der App unter *Einstellungen → API & Integrationen* das Token widerrufen.
 
 ## Was du bekommst
@@ -158,5 +158,5 @@ Die Liste wird per Name oder ID angegeben, leer heißt Hauptliste.
 
 ## Updates
 
-Die Integration erscheint in HACS als Release `v…` mit eigener Versionsnummer; ein neues Release gibt es nur,
+Die Integration erscheint im Marketplace als Release `v…` mit eigener Versionsnummer; ein neues Release gibt es nur,
 wenn sich die Integration geändert hat.

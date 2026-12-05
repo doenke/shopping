@@ -15,8 +15,11 @@ App (Server + PWA, Docker-Image) und Home-Assistant-Integration haben **getrennt
 Berechnung: `node scripts/version.mjs app|homeassistant`. Die CI (`.github/workflows/ci.yml`) setzt damit
 den Image-Tag `ghcr.io/doenke/shopping:<app-version>` (plus `latest`), baut die Version in die App ein
 (Einstellungen unten, `/healthz`) und erstellt für die Integration ein GitHub-Release `v<ha-version>` mit
-`shopping.zip` (HACS `zip_release`), aber nur, wenn sich `custom_components/` oder `hacs.json` seit dem
+`shopping.zip` (Marketplace, früher HACS: `zip_release` in `hacs.json`), aber nur, wenn sich `custom_components/` oder `hacs.json` seit dem
 letzten Release geändert haben. `manifest.json` im Repo bleibt bei `0.0.0`; die echte Version steht im ZIP.
+
+In Texten für Nutzer heißt HACS jetzt **Marketplace**; technische Namen (`hacs.json`, `hacs/action`)
+bleiben.
 
 Pflege: Kommen neue Verzeichnisse zu einer Komponente hinzu, `paths` in `versions.json` ergänzen. Nach
 einem Push die Versionen aus der CI-Zusammenfassung dem Nutzer nennen.
