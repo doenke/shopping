@@ -119,6 +119,22 @@ jobs:
       - run: python -m pytest -q --cov=custom_components.shopping --cov-report=term-missing --cov-fail-under=95
         working-directory: ha-tests
 
+  # Home Assistant's own checks (manifest, translations, services, quality scale) and HACS's.
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+          # The icon ships with the integration (brand/), not in home-assistant/brands.
+          ignore: brands
+
   image:
     needs: [version, test, e2e, homeassistant]
     if: github.event_name == 'push'
