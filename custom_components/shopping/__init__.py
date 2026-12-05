@@ -8,14 +8,14 @@ import logging
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 import homeassistant.helpers.config_validation as cv
 
 from .api import ShoppingClient
 from .const import CONF_LIST_ID, CONF_TOKEN, CONF_URL, DOMAIN, SUBENTRY_LIST
-from .coordinator import ShoppingConfigEntry, ShoppingCoordinator
+from .coordinator import ShoppingConfigEntry, ShoppingCoordinator, deleted_issue_id
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -72,10 +72,16 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ShoppingConfigEntry) -
                 ConfigSubentry(data=MappingProxyType({CONF_LIST_ID: list_id}), subentry_type=SUBENTRY_LIST, title=title, unique_id=list_id),
             )
         hass.config_entries.async_update_entry(entry, version=2)
-        _LOGGER.info("Shopping: %d bestehende Listen übernommen, weitere über „Liste hinzufügen“", len(lists))
+        _LOGGER.info("Shopping: kept %d existing lists, add more with \"Add list\"", len(lists))
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ShoppingConfigEntry) -> bool:
     """Unload; the background task is cancelled with the entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ShoppingConfigEntry) -> None:
+    """Removed account: its repair issues go too."""
+    for subentry_id in entry.subentries:
+        ir.async_delete_issue(hass, DOMAIN, deleted_issue_id(subentry_id))

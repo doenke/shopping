@@ -5,7 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-import voluptuous as vol
+try:  # Home Assistant 2026.x validates with probatio, older versions with voluptuous.
+    import probatio as vol
+except ImportError:  # pragma: no cover
+    import voluptuous as vol  # type: ignore[no-redef]
 
 from homeassistant.config_entries import (
     ConfigEntry,
@@ -17,7 +20,7 @@ from homeassistant.config_entries import (
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import ShoppingAuthError, ShoppingClient, ShoppingError
+from .api import Me, ShoppingAuthError, ShoppingClient, ShoppingError
 from .const import CONF_LIST_ID, CONF_TOKEN, CONF_URL, DOMAIN, SUBENTRY_LIST
 
 TYPE_ICON = {"shopping": "🛒", "packing": "🧳", "memo": "📌", "todo": "✅"}
@@ -38,7 +41,7 @@ class ShoppingConfigFlow(ConfigFlow, domain=DOMAIN):
         """"Liste hinzufügen" on the integration's page."""
         return {SUBENTRY_LIST: ListSubentryFlow}
 
-    async def _validate(self, url: str, token: str) -> tuple[dict[str, Any] | None, dict[str, str]]:
+    async def _validate(self, url: str, token: str) -> tuple[Me | None, dict[str, str]]:
         client = ShoppingClient(async_get_clientsession(self.hass), url, token)
         try:
             me = await client.me()
@@ -81,6 +84,27 @@ class ShoppingConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_mismatch(reason="wrong_account")
                 return self.async_update_reload_and_abort(entry, data_updates={CONF_TOKEN: user_input[CONF_TOKEN].strip()})
         return self.async_show_form(step_id="reauth_confirm", data_schema=STEP_REAUTH, errors=errors)
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """New address (moved server) or token – for the same Shopping account."""
+        errors: dict[str, str] = {}
+        entry = self._get_reconfigure_entry()
+        if user_input is not None:
+            url = user_input[CONF_URL].strip().rstrip("/")
+            token = user_input[CONF_TOKEN].strip()
+            me, errors = await self._validate(url, token)
+            if me:
+                # The unique id contains the address; the account (user id) must stay the same.
+                if str(entry.unique_id).rsplit("#", 1)[-1] != me["id"]:
+                    return self.async_abort(reason="wrong_account")
+                return self.async_update_reload_and_abort(
+                    entry, unique_id=f"{url}#{me['id']}", data_updates={CONF_URL: url, CONF_TOKEN: token}
+                )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(STEP_USER, user_input or {CONF_URL: entry.data[CONF_URL]}),
+            errors=errors,
+        )
 
 
 class ListSubentryFlow(ConfigSubentryFlow):

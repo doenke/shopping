@@ -2,19 +2,25 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from datetime import date
 from typing import Any
 
 from homeassistant.components.todo import TodoItem, TodoItemStatus, TodoListEntity, TodoListEntityFeature
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .api import ShoppingError
+from .api import Item, ShoppingError
+from .const import DOMAIN
 from .coordinator import ShoppingConfigEntry, ShoppingCoordinator
 from .entity import ShoppingListEntity
 
 PARALLEL_UPDATES = 0
+
+
+def _failed(err: ShoppingError) -> HomeAssistantError:
+    return HomeAssistantError(translation_domain=DOMAIN, translation_key="request_failed", translation_placeholders={"error": str(err)})
 
 
 async def async_setup_entry(
@@ -52,7 +58,7 @@ class ShoppingTodoList(ShoppingListEntity, TodoListEntity):
             features |= TodoListEntityFeature.SET_DUE_DATE_ON_ITEM
         return features
 
-    def _description(self, item: dict[str, Any]) -> str | None:
+    def _description(self, item: Item) -> str | None:
         if self._is_task_list:
             return item.get("note") or None
         return item["specification"] or None
@@ -69,7 +75,7 @@ class ShoppingTodoList(ShoppingListEntity, TodoListEntity):
                 uid=i["id"],
                 summary=i["name"],
                 description=self._description(i),
-                due=date.fromisoformat(i["due"]) if i.get("due") else None,
+                due=date.fromisoformat(due) if (due := i.get("due")) else None,
                 status=TodoItemStatus.COMPLETED if i["checked"] else TodoItemStatus.NEEDS_ACTION,
             )
             for i in [*open_items, *done]
@@ -79,11 +85,11 @@ class ShoppingTodoList(ShoppingListEntity, TodoListEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"list_id": self.list_id, "main_list": self.shopping_list.get("isMain", False)}
 
-    async def _call(self, coro: Any) -> None:
+    async def _call(self, coro: Awaitable[Any]) -> None:
         try:
             await coro
         except ShoppingError as err:
-            raise HomeAssistantError(str(err)) from err
+            raise _failed(err) from err
         await self.coordinator.async_request_refresh()
 
     async def async_create_todo_item(self, item: TodoItem) -> None:
@@ -102,8 +108,8 @@ class ShoppingTodoList(ShoppingListEntity, TodoListEntity):
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
         current = next((i for i in self.shopping_list["items"] if i["id"] == item.uid), None)
-        if current is None:
-            raise HomeAssistantError("Artikel gibt es nicht mehr")
+        if current is None or item.uid is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="item_not_found", translation_placeholders={"uid": item.uid or ""})
         patch: dict[str, Any] = {}
         if item.status is not None:
             patch["checked"] = item.status == TodoItemStatus.COMPLETED
@@ -140,5 +146,5 @@ class ShoppingTodoList(ShoppingListEntity, TodoListEntity):
             try:
                 await self.coordinator.client.delete_item(uid)
             except ShoppingError as err:
-                raise HomeAssistantError(str(err)) from err
+                raise _failed(err) from err
         await self.coordinator.async_request_refresh()

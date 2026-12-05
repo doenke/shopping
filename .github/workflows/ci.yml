@@ -114,7 +114,9 @@ jobs:
         with:
           python-version: '3.14'
       - run: pip install -r ha-tests/requirements.txt
-      - run: python -m pytest -q
+      # Platinum: strict typing.
+      - run: python -m mypy --config-file ha-tests/mypy.ini custom_components/shopping
+      - run: python -m pytest -q --cov=custom_components.shopping --cov-report=term-missing --cov-fail-under=95
         working-directory: ha-tests
 
   image:

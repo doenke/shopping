@@ -16,3 +16,5 @@ __pycache__/
 # Playwright
 test-results/
 playwright-report/
+.coverage
+.mypy_cache/

@@ -18,6 +18,21 @@
         "description": "Das bisherige Token wird nicht mehr akzeptiert. Bitte ein neues eingeben.",
         "data": {
           "token": "API-Token"
+        },
+        "data_description": {
+          "token": "Ein neues Token aus der App (Einstellungen → API & Integrationen), beginnt mit shp_"
+        }
+      },
+      "reconfigure": {
+        "title": "Verbindung ändern",
+        "description": "Neue Adresse oder neues Token für dasselbe Shopping-Konto.",
+        "data": {
+          "url": "Adresse",
+          "token": "API-Token"
+        },
+        "data_description": {
+          "url": "z. B. https://einkauf.example.org",
+          "token": "Beginnt mit shp_"
         }
       }
     },
@@ -29,7 +44,8 @@
       "already_configured": "Dieses Konto ist schon eingerichtet",
       "reauth_successful": "Token aktualisiert",
       "wrong_account": "Das Token gehört zu einem anderen Konto",
-      "no_lists": "Alle Listen sind schon hinzugefügt"
+      "no_lists": "Alle Listen sind schon hinzugefügt",
+      "reconfigure_successful": "Verbindung geändert"
     }
   },
   "config_subentries": {
@@ -44,6 +60,9 @@
           "description": "Welche Shopping-Liste soll in Home Assistant eine To-do-Liste werden?",
           "data": {
             "list_id": "Liste"
+          },
+          "data_description": {
+            "list_id": "Bereits hinzugefügte Listen werden nicht noch einmal angeboten"
           }
         }
       },
@@ -57,6 +76,36 @@
     "sensor": {
       "open_items": {
         "name": "Offene Artikel"
+      }
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "Shopping akzeptiert das API-Token nicht mehr"
+    },
+    "update_failed": {
+      "message": "Die Listen konnten nicht aktualisiert werden: {error}"
+    },
+    "request_failed": {
+      "message": "Shopping konnte die Anfrage nicht ausführen: {error}"
+    },
+    "account_required": {
+      "message": "Bitte das Shopping-Konto angeben (config_entry_id): keins oder mehrere eingerichtet"
+    },
+    "item_not_found": {
+      "message": "Den Eintrag {uid} gibt es nicht mehr"
+    }
+  },
+  "issues": {
+    "list_deleted": {
+      "title": "Liste „{name}“ gibt es in Shopping nicht mehr",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Liste „{name}“ gibt es in Shopping nicht mehr",
+            "description": "Die Liste „{name}“ wurde in Shopping gelöscht oder wird nicht mehr mit dir geteilt, ihre To-do-Liste und ihr Sensor sind deshalb nicht verfügbar. Bestätigen, um sie aus Home Assistant zu entfernen. Taucht sie wieder auf (wieder geteilt), verschwindet dieser Hinweis von selbst."
+          }
+        }
       }
     }
   },

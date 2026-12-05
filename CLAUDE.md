@@ -30,7 +30,9 @@ Version aus dem CI-Lauf ablesen (Job `version`).
 - Antworten an den Nutzer auf Deutsch; direkt auf `main` arbeiten.
 - Keine persönlichen Domains in Repo-Dateien, keine Benachrichtigungen einbauen.
 - Tests: `pnpm test` (braucht PostgreSQL, `TEST_DATABASE_URL`), App im Browser: `pnpm build && pnpm e2e`
-  (Playwright, `apps/e2e`), HA: `ha-tests/` mit pytest. Formatierung: `pnpm format` (CI prüft `format:check`).
+  (Playwright, `apps/e2e`), HA: `ha-tests/` mit pytest
+  (CI verlangt ≥ 95 % Abdeckung) und `mypy --config-file ha-tests/mypy.ini custom_components/shopping`
+  (strict; Regeln der Qualitätsskala in `custom_components/shopping/quality_scale.yaml` pflegen). Formatierung: `pnpm format` (CI prüft `format:check`).
 - Aufgaben aus der ToDo-Liste „Shopping App“ (MCP Shoppingliste): Umgesetztes nach dem Push abhaken,
   bei angefangenen oder wartenden Aufgaben den Stand in die Notiz schreiben.
 
