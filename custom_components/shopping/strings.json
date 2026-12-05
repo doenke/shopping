@@ -9,7 +9,7 @@
           "token": "API-Token"
         },
         "data_description": {
-          "url": "e.g. https://shopping.example.org",
+          "url": "e.g. {example_url}",
           "token": "Starts with shp_"
         }
       },
@@ -31,7 +31,7 @@
           "token": "API-Token"
         },
         "data_description": {
-          "url": "e.g. https://shopping.example.org",
+          "url": "e.g. {example_url}",
           "token": "Starts with shp_"
         }
       }

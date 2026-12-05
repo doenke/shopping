@@ -26,6 +26,8 @@ from .const import CONF_LIST_ID, CONF_TOKEN, CONF_URL, DOMAIN, SUBENTRY_LIST
 TYPE_ICON = {"shopping": "🛒", "packing": "🧳", "memo": "📌", "todo": "✅"}
 
 STEP_USER = vol.Schema({vol.Required(CONF_URL): str, vol.Required(CONF_TOKEN): str})
+# Shown as the example address (translations must not contain URLs).
+PLACEHOLDERS = {"example_url": "https://shopping.example.org"}
 STEP_REAUTH = vol.Schema({vol.Required(CONF_TOKEN): str})
 
 
@@ -68,6 +70,7 @@ class ShoppingConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(STEP_USER, user_input),
             errors=errors,
+            description_placeholders=PLACEHOLDERS,
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -104,6 +107,7 @@ class ShoppingConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(STEP_USER, user_input or {CONF_URL: entry.data[CONF_URL]}),
             errors=errors,
+            description_placeholders=PLACEHOLDERS,
         )
 
 

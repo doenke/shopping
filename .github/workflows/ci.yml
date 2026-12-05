@@ -132,8 +132,9 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # The icon ships with the integration (brand/), not in home-assistant/brands.
-          ignore: brands
+          # The icon ships with the integration (brand/), not in home-assistant/brands; topics are only
+          # needed for the HACS default list, not for a custom repository.
+          ignore: brands topics
 
   image:
     needs: [version, test, e2e, homeassistant]
@@ -173,7 +174,7 @@ jobs:
   # HACS installs the integration from GitHub releases (shopping.zip with the version in the manifest).
   # A release only when the integration changed since the last one.
   homeassistant-release:
-    needs: [version, homeassistant]
+    needs: [version, homeassistant, hassfest, hacs]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
