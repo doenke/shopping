@@ -45,3 +45,17 @@ test('mouse: double click opens an entry; the Arbeitsmodus is called To-Do', asy
   await page.keyboard.press('Control+Shift+A');
   await expect(page.locator('.sidebar__head')).toContainText('To-Do');
 });
+
+test('a tapped suggestion puts the cursor back into the field for the next thing', async ({ page }, info) => {
+  await login(page, `Uwe ${info.project.name}`);
+  await page.goto('/');
+  await newList(page, 'Wieder tippen');
+  const input = page.getByRole('searchbox', { name: 'Artikel hinzufügen' });
+  await input.fill('Milc');
+  await page.locator('.addbar__results .tile').first().click();
+  await expect(tile(page, 'Milch')).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await page.keyboard.type('Brot');
+  await expect(input).toHaveValue('Brot');
+});

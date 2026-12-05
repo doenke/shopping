@@ -10,7 +10,7 @@ import {
   type CatalogItem,
   type ListType,
 } from '@shopping/shared';
-import { forwardRef, useMemo, useState } from 'react';
+import { forwardRef, useCallback, useMemo, useRef, useState } from 'react';
 import { addItems, catalogToParsed, linkTitle, stopAskingForTemplates, templatesMissing, type NewItem } from '../actions';
 import { useLists, useTileView } from '../hooks';
 import { RecipeUrlDialog } from './RecipeUrlDialog';
@@ -30,6 +30,19 @@ interface Props {
 /** One input for everything: "2 kg Kartoffeln", "Milch, Butter, 6 Eier" or a search. */
 export const AddBar = forwardRef<HTMLInputElement, Props>(function AddBar({ listId, listType, index, boost, placeholder }, ref) {
   const [text, setText] = useState('');
+  // Our own handle on the field (the parent gets it too, e.g. for the "/" shortcut).
+  const input = useRef<HTMLInputElement | null>(null);
+  const setRef = useCallback(
+    (el: HTMLInputElement | null) => {
+      input.current = el;
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+    },
+    [ref],
+  );
+  /** After tapping a suggestion: straight back into the field for the next thing. Called during the tap
+   * itself, so phones keep (or reopen) the keyboard. */
+  const refocus = () => input.current?.focus();
   const parsed = useMemo(() => parseInput(text, index, listType), [text, index, listType]);
   const single = parsed.length === 1 ? parsed[0] : undefined;
   const hasAmount = !!single && (single.amounts.length > 0 || single.properties.length > 0 || !!single.note);
@@ -137,7 +150,7 @@ export const AddBar = forwardRef<HTMLInputElement, Props>(function AddBar({ list
       >
         <div className="addbar__field">
           <input
-            ref={ref}
+            ref={setRef}
             type="search"
             enterKeyHint="done"
             autoComplete="off"
@@ -224,24 +237,62 @@ export const AddBar = forwardRef<HTMLInputElement, Props>(function AddBar({ list
       {text.trim() && !recipeLink && (
         <div className="addbar__results">
           {parsed.length > 1 && (
-            <button type="button" className="addbar__multi" onClick={() => void submit()}>
+            <button
+              type="button"
+              className="addbar__multi"
+              onClick={() => {
+                refocus();
+                void submit();
+              }}
+            >
               {parsed.length} Artikel hinzufügen: {parsed.map((p) => p.name).join(', ')}
             </button>
           )}
           {/* ToDo lists: no tiles while typing – Enter adds the task (there is no catalog to pick from). */}
           {listType !== 'todo' && (
             <div className="tiles tiles--compact">
-              {hasAmount && single && <Tile item={single} variant="suggestion" onTap={() => void submit()} />}
+              {hasAmount && single && (
+                <Tile
+                  item={single}
+                  variant="suggestion"
+                  onTap={() => {
+                    refocus();
+                    void submit();
+                  }}
+                />
+              )}
               {suggestions.map((c) => (
                 <Tile
                   key={c.id}
                   item={{ name: c.name, categoryId: c.categoryId, catalogItemId: c.id, amounts: [], properties: [], note: null }}
                   variant="suggestion"
-                  onTap={() => void pick(c)}
+                  onTap={() => {
+                    refocus();
+                    void pick(c);
+                  }}
                 />
               ))}
-              {freeText && !hasAmount && <Tile item={single} variant="suggestion" badge="neu" onTap={() => void submit()} />}
-              {asTyped && <Tile item={asTyped} variant="suggestion" onTap={() => void addAsTyped()} />}
+              {freeText && !hasAmount && (
+                <Tile
+                  item={single}
+                  variant="suggestion"
+                  badge="neu"
+                  onTap={() => {
+                    refocus();
+                    void submit();
+                  }}
+                />
+              )}
+              {asTyped && (
+                <Tile
+                  item={asTyped}
+                  variant="suggestion"
+                  onTap={() => {
+                    refocus();
+                    void addAsTyped();
+                  }}
+                />
+              )}
             </div>
           )}
           {single && hasAmount && <p className="addbar__hint">Enter fügt „{[single.name, itemSpecification(single)].filter(Boolean).join(' · ')}“ hinzu</p>}
