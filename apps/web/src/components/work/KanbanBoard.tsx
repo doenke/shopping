@@ -44,6 +44,34 @@ interface Props {
   viewSwitch?: React.ReactNode;
   /** Columns: the list's statuses (Kanban) or the days the tasks are due (Kalender). */
   by?: 'status' | 'day';
+  /**
+   * Phones: one column (almost) the width of the screen, swiped sideways, with a row of tabs to jump. A tap
+   * opens the task; a long press picks the card up to drag it (the board scrolls along at the edges).
+   */
+  compact?: boolean;
+}
+
+/** Phones: how long to press before a card can be dragged (shorter is a tap or the start of a swipe). */
+const LONG_PRESS_MS = 350;
+/** Phones: how close to an edge the finger has to be for the board to scroll along. */
+const EDGE = 48;
+
+/** The column under a point, and before which card (the dragged one not counted). */
+function dropAt(x: number, y: number, dragId: string): { column: string; index: number } | null {
+  // Right on a column – or below a short one: the column at that x (an empty column is short).
+  const col =
+    (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-column]') ??
+    [...document.querySelectorAll<HTMLElement>('.kanban > [data-column]')].find((c) => {
+      const r = c.getBoundingClientRect();
+      return r.left <= x && x <= r.right && y >= r.top;
+    });
+  if (!col) return null;
+  const cards = [...col.querySelectorAll<HTMLElement>('[data-item-id]')].filter((c) => c.dataset.itemId !== dragId);
+  const index = cards.filter((c) => {
+    const r = c.getBoundingClientRect();
+    return r.top + r.height / 2 < y;
+  }).length;
+  return { column: col.dataset.column ?? '', index };
 }
 
 const DONE = '__done__';
@@ -116,7 +144,7 @@ function withDue(attributes: Record<string, unknown>, due: string | null): Recor
  * column or place (Alt + arrow keys do the same), Space ticks off; a click selects, double click / Enter
  * opens the details.
  */
-export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, viewSwitch, by = 'status' }: Props) {
+export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, viewSwitch, by = 'status', compact = false }: Props) {
   const byDay = by === 'day';
   const today = isoDate(new Date());
   const statuses = listStatuses(list);
@@ -224,21 +252,23 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
     if (!item.checked && same && !position) return;
     void updateItem(item.id, { ...(item.checked ? { checked: false } : {}), ...(same ? {} : { attributes }), ...(position ? { position } : {}) });
   };
+  /** Phones: a finger resting on a card – it becomes a drag once the press is long enough. */
+  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
+  const endPress = () => {
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  const board = useRef<HTMLDivElement>(null);
+  /** Where the finger/pointer is while dragging (for scrolling along at the edges). */
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+
   useEffect(() => {
-    /** The column under the pointer, and before which card (the dragged one not counted). */
-    const dropAt = (x: number, y: number, dragId: string) => {
-      const col = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-column]');
-      if (!col) return null;
-      const cards = [...col.querySelectorAll<HTMLElement>('[data-item-id]')].filter((c) => c.dataset.itemId !== dragId);
-      const index = cards.filter((c) => {
-        const r = c.getBoundingClientRect();
-        return r.top + r.height / 2 < y;
-      }).length;
-      return { column: col.dataset.column ?? '', index };
-    };
     const onMove = (e: PointerEvent) => {
+      // Moved before the long press was over: a swipe or scroll, no drag.
+      if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 8) endPress();
       const p = pending.current;
       if (!p) return;
+      pointer.current = { x: e.clientX, y: e.clientY };
       if (!dragged.current && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) return;
       dragged.current = true;
       setDrag({ ...p, x: e.clientX, y: e.clientY });
@@ -248,6 +278,8 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
       setOver(toList ? null : dropAt(e.clientX, e.clientY, p.id));
     };
     const onUp = (e: PointerEvent) => {
+      endPress();
+      pointer.current = null;
       const p = pending.current;
       pending.current = null;
       if (p && dragged.current) {
@@ -272,13 +304,87 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
       // The click after a drag must not count; reset after it fired.
       setTimeout(() => (dragged.current = false), 0);
     };
+    // The browser took the gesture over (or the call came in): no drop.
+    const onCancel = () => {
+      endPress();
+      pointer.current = null;
+      pending.current = null;
+      markList(null);
+      setDrag(null);
+      setOver(null);
+      setTimeout(() => (dragged.current = false), 0);
+    };
+    // Phones: while a card is picked up, the finger moves the card, not the page.
+    const onTouchMove = (e: TouchEvent) => {
+      if (pending.current && dragged.current) e.preventDefault();
+    };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('touchmove', onTouchMove);
     };
   }, [items, list.settings, columns]);
+
+  // While dragging near an edge: the board scrolls sideways (the next column comes in), the page up or down.
+  useEffect(() => {
+    if (!dragging) return;
+    let frame = 0;
+    const step = () => {
+      const at = pointer.current;
+      const el = board.current;
+      const p = pending.current;
+      if (at && el && p) {
+        const r = el.getBoundingClientRect();
+        const dx = at.x < r.left + EDGE ? -1 : at.x > r.right - EDGE ? 1 : 0;
+        const dy = at.y < EDGE ? -1 : at.y > window.innerHeight - EDGE ? 1 : 0;
+        if (dx) el.scrollLeft += dx * 8;
+        if (dy) window.scrollBy(0, dy * 10);
+        if (dx || dy) setOver(dropAt(at.x, at.y, p.id));
+      }
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [dragging]);
+
+  // Phones: the tabs follow the column in view; the Kalender starts at today (or the next day with tasks).
+  const [current, setCurrent] = useState<string | null>(null);
+  const columnsIn = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(':scope > [data-column]')];
+  const onBoardScroll = () => {
+    const el = board.current;
+    if (!compact || !el) return;
+    const left = el.getBoundingClientRect().left;
+    let best: HTMLElement | undefined;
+    for (const c of columnsIn(el)) if (!best || Math.abs(c.getBoundingClientRect().left - left) < Math.abs(best.getBoundingClientRect().left - left)) best = c;
+    setCurrent(best?.dataset.column ?? null);
+  };
+  const jumpTo = (id: string, smooth = true) => {
+    const el = board.current;
+    const col = el && columnsIn(el).find((c) => c.dataset.column === id);
+    if (!el || !col) return;
+    el.scrollTo({ left: el.scrollLeft + col.getBoundingClientRect().left - el.getBoundingClientRect().left, behavior: smooth ? 'smooth' : 'auto' });
+    setCurrent(id);
+  };
+  // The tab of the column in view stays visible (many days in the Kalender).
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const tab = current && tabs.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(current)}"]`);
+    if (tab && tabs.current) tabs.current.scrollTo({ left: tab.offsetLeft - tabs.current.offsetLeft - 16, behavior: 'smooth' });
+  }, [current]);
+  useEffect(() => {
+    if (!compact) return;
+    if (byDay) {
+      const first = columns.open.find((c) => c.id !== NO_DAY && c.id >= today) ?? columns.open[columns.open.length - 1];
+      if (first) return jumpTo(first.id, false);
+    }
+    onBoardScroll();
+    // Only when the board is shown (or the list changes) – not on every change of a task.
+  }, [compact, list.id, byDay]);
 
   const toggle = (item: ItemRow) => {
     if (!item.checked) return moveTo(item, DONE);
@@ -341,13 +447,38 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
         className={`kanban-card${item.id === selected ? ' kanban-card--selected' : ''}${picked.has(item.id) ? ' is-picked' : ''}${item.checked ? ' kanban-card--done' : ''}${drag?.id === item.id ? ' kanban-card--dragging' : ''}`}
         aria-selected={item.id === selected}
         onPointerDown={(e) => {
-          if (e.pointerType === 'touch' || e.button !== 0 || (e.target as HTMLElement).closest('a')) return;
+          if (e.button !== 0 || (e.target as HTMLElement).closest('a')) return;
           const r = e.currentTarget.getBoundingClientRect();
-          pending.current = { id: item.id, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, width: r.width };
+          const start = { id: item.id, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, width: r.width };
+          if (e.pointerType !== 'touch') {
+            pending.current = start;
+            return;
+          }
+          // Touch: only on phones, and only after a long press (a short one is a tap, a moving one a swipe).
+          if (!compact) return;
+          endPress();
+          press.current = {
+            x: e.clientX,
+            y: e.clientY,
+            timer: setTimeout(() => {
+              press.current = null;
+              pending.current = start;
+              dragged.current = true;
+              pointer.current = { x: start.x, y: start.y };
+              navigator.vibrate?.(15);
+              setDrag(start);
+            }, LONG_PRESS_MS),
+          };
         }}
-        onFocus={() => onSelect(item.id)}
+        onContextMenu={(e) => {
+          // The long press is for dragging, not for the browser's menu.
+          if (compact) e.preventDefault();
+        }}
+        onFocus={() => !compact && onSelect(item.id)}
         onClick={() => {
-          if (!dragged.current) onSelect(item.id);
+          if (dragged.current) return;
+          if (compact) onOpen(item.id);
+          else onSelect(item.id);
         }}
         onDoubleClick={() => onOpen(item.id)}
         onKeyDown={(e) => {
@@ -436,10 +567,30 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
   const doneShown = columns.done.slice(0, DONE_SHOWN);
 
   return (
-    <section className="work-tasks work-tasks--kanban" aria-label={list.name} {...linkDrop}>
+    <section className={`work-tasks work-tasks--kanban${compact ? ' work-tasks--compact' : ''}`} aria-label={list.name} {...linkDrop}>
       <TaskHeader list={list} open={items.length - columns.done.length} done={columns.done.length} viewSwitch={viewSwitch} />
       <TaskAdd list={list} index={index} />
-      <div className={`kanban${byDay ? ' kanban--days' : ''}`}>
+      {compact && (
+        <nav ref={tabs} className="kanban-tabs" aria-label="Spalten">
+          {[...columns.open, ...(showDone ? [{ id: DONE, title: 'Erledigt', items: columns.done }] : [])].map((c) => (
+            <button
+              key={c.id}
+              data-tab={c.id}
+              type="button"
+              className={`chip${current === c.id ? ' chip--on' : ''}`}
+              aria-pressed={current === c.id}
+              onClick={() => jumpTo(c.id)}
+            >
+              {c.title} <span className="kanban-col__count">{c.items.length}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+      <div
+        ref={board}
+        onScroll={onBoardScroll}
+        className={`kanban${byDay ? ' kanban--days' : ''}${compact ? ' kanban--swipe' : ''}${drag ? ' kanban--dragging' : ''}`}
+      >
         {columns.open.map((c) => [
           c.gap ? (
             <div key={`gap:${c.id}`} className="kanban-gap" title={`${c.gap} ${c.gap === 1 ? 'Tag' : 'Tage'} ohne Aufgaben`} aria-hidden>

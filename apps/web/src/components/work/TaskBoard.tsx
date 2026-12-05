@@ -28,12 +28,12 @@ function loadView(listId: string): View {
 }
 
 /**
- * ToDo lists on the desktop: the tasks as a table, the selected task edited in place on the right.
+ * ToDo lists: the tasks as a table, Kanban or Kalender; on the desktop the selected task is edited in place on the right.
  * Shown for every ToDo list (work or not) – the Arbeitsmodus only decides which lists are in the sidebar.
  */
 export function TaskBoard({ list, items, index, users, compact = false }: Props) {
   // Kanban needs columns: only lists with statuses of their own. The Kalender works for every list.
-  const views: View[] = compact ? ['table'] : ['table', ...(listStatuses(list).length > 0 ? (['kanban'] as const) : []), 'calendar'];
+  const views: View[] = ['table', ...(listStatuses(list).length > 0 ? (['kanban'] as const) : []), 'calendar'];
   const [stored, setView] = useState<View>(() => loadView(list.id));
   const view: View = views.includes(stored) ? stored : 'table';
   useEffect(() => setView(loadView(list.id)), [list.id]);
@@ -90,10 +90,26 @@ export function TaskBoard({ list, items, index, users, compact = false }: Props)
   };
 
   if (compact) {
-    // Phones: a tap opens the task as a page of its own (back with ✕ or the back gesture).
+    // Phones: a tap opens the task as a page of its own (back with ✕ or the back gesture). Kanban and Kalender
+    // as columns to swipe through.
     return (
       <>
-        <TaskTable list={list} items={items} index={index} selected={null} onSelect={() => undefined} onOpen={open} compact />
+        {view !== 'table' ? (
+          <KanbanBoard
+            key={view}
+            list={list}
+            items={items}
+            index={index}
+            selected={null}
+            onSelect={() => undefined}
+            onOpen={open}
+            viewSwitch={viewSwitch}
+            by={view === 'calendar' ? 'day' : 'status'}
+            compact
+          />
+        ) : (
+          <TaskTable list={list} items={items} index={index} selected={null} onSelect={() => undefined} onOpen={open} viewSwitch={viewSwitch} compact />
+        )}
         {detailsOpen && item && <TaskPage key={item.id} item={item} list={list} items={items} users={users} onClose={() => setDetailsOpen(false)} />}
       </>
     );

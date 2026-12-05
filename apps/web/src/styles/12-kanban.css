@@ -313,3 +313,54 @@ body.sorting-lists {
   border: 1px solid var(--border);
   color: var(--muted);
 }
+
+/* ---- Phones: columns to swipe through, tabs to jump ---- */
+.work-tasks--kanban.work-tasks--compact {
+  height: auto;
+}
+.kanban-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.kanban-tabs .chip {
+  flex: none;
+  min-height: 32px;
+  white-space: nowrap;
+}
+.kanban--swipe {
+  /* One column almost as wide as the screen; the edge of the next one shows there is more. */
+  grid-auto-columns: calc(100% - 36px);
+  align-items: start;
+  overflow-y: visible;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+}
+.kanban--swipe.kanban--days .kanban-col {
+  flex: 0 0 calc(100% - 36px);
+  max-width: none;
+}
+.kanban--swipe .kanban-col {
+  scroll-snap-align: start;
+  /* Room to drop a card, also in an empty column. */
+  min-height: 60vh;
+}
+.kanban--swipe .kanban-col__cards {
+  overflow-y: visible;
+}
+.kanban--swipe .kanban-gap {
+  flex-basis: 18px;
+}
+/* Dragging: the board scrolls along at the edges – no snapping back in between. */
+.kanban--swipe.kanban--dragging {
+  scroll-snap-type: none;
+}
+.kanban--swipe .kanban-card {
+  cursor: default;
+  -webkit-touch-callout: none;
+}
+.kanban--swipe .kanban-card:hover {
+  border-color: var(--border);
+}

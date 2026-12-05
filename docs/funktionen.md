@@ -120,7 +120,7 @@ Doppelklick stellt den Standard wieder her).
 hat eine eigene Akzentfarbe – Einkauf grün, Packliste blau, Merkliste ocker, ToDo blaugrau –, die Kacheln
 sind in der Farbe ihrer Kategorie getönt.
 
-Am Rechner gibt es oben rechts den Umschalter *Tabelle | Kanban | Kalender* (pro Liste gemerkt; *Kanban* nur
+Oben rechts gibt es den Umschalter *Tabelle | Kanban | Kalender* (pro Liste und Gerät gemerkt; *Kanban* nur
 bei Listen mit Status). Im **Kanban** ist jeder Status eine Spalte:
 
 - Karten zeigen Fälligkeit, Bereich, Personen und Link.
@@ -140,6 +140,12 @@ Im **Kalender** ist jeder Tag eine Spalte, an dem etwas fällig ist – z. B. di
   es die Reihenfolge. Beim Ziehen gehen kurze Lücken (bis 7 Tage) und der Tag nach dem letzten auf.
 - `Alt+←/→` schiebt eine Aufgabe einen Tag früher/später (auch auf Tage, die noch nicht zu sehen sind).
 - Karten zeigen den Status als kleines Etikett; „Erledigt“ als Spalte wie im Kanban.
+
+**Auf dem Handy** sind Kanban und Kalender Spalten zum Wischen – eine fast bildschirmbreit, vom Rand der
+nächsten sieht man ein Stück. Darüber eine Leiste mit allen Spalten und ihrer Anzahl zum Springen; der
+Kalender beginnt bei heute (bzw. dem nächsten Tag mit Aufgaben). Ein Tipp öffnet die Aufgabe; **lange
+drücken** hebt die Karte an, dann ziehen – am linken oder rechten Rand rollt das Board zur Nachbarspalte, oben
+und unten die Seite.
 
 ### Arbeitsmodus
 

@@ -404,3 +404,54 @@ test('task details: done, and open again', async ({ page }, info) => {
   await expect(page.locator('.work-table')).not.toContainText('Erledigt (1)');
   await expect(page.locator('.work-row', { hasText: 'Tisch decken' })).not.toHaveClass(/work-row--done/);
 });
+
+test('phones: Kanban and Kalender as columns to swipe, a long press drags a card', async ({ page }, info) => {
+  test.skip(!phone(page), 'the swipe board is for phones');
+  await login(page, `Pia ${info.project.name}`);
+  const list = await (await page.request.post('/api/v1/lists', { data: { name: 'Handy-Board', type: 'todo' } })).json();
+  await page.request.post(`/api/v1/lists/${list.id}/items`, { data: { items: ['Konzept', 'Rechnung !12.12.2099'] } });
+  await page.goto(`/#/list/${list.id}`);
+  await takeSuggestedStatuses(page);
+  await page.getByRole('button', { name: 'Kanban' }).click();
+  const tabs = page.locator('.kanban-tabs button');
+  await expect(tabs).toHaveText(['Neu 2', 'In Arbeit 0', 'Wartet 0']);
+  await expect(tabs.first()).toHaveAttribute('aria-pressed', 'true');
+
+  // A tab jumps to its column.
+  await tabs.nth(2).click();
+  await expect(tabs.nth(2)).toHaveAttribute('aria-pressed', 'true');
+  await tabs.first().click();
+  await expect(tabs.first()).toHaveAttribute('aria-pressed', 'true');
+
+  // A tap opens the task.
+  await page.locator('.kanban-card', { hasText: 'Konzept' }).click();
+  await expect(page.locator('dialog.task-page[open]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.task-page[open]')).toHaveCount(0);
+
+  // A long press picks the card up; at the right edge the next column comes in.
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const box = (await page.locator('.kanban-card', { hasText: 'Konzept' }).boundingBox())!;
+  const width = page.viewportSize()!.width;
+  const y = box.y + box.height / 2;
+  await touch('touchStart', box.x + 20, y);
+  await page.waitForTimeout(500);
+  await touch('touchMove', box.x + 40, y);
+  await expect(page.locator('.kanban-ghost')).toBeVisible();
+  await touch('touchMove', width - 10, y);
+  const inArbeit = page.locator('.kanban-col', { has: page.locator('.kanban-col__title', { hasText: 'In Arbeit' }) });
+  await expect.poll(async () => (await inArbeit.boundingBox())!.x).toBeLessThan(width / 2);
+  // Away from the edge: the board stops.
+  await touch('touchMove', width / 2, y);
+  const target = (await inArbeit.boundingBox())!;
+  await touch('touchMove', target.x + 60, y);
+  await touch('touchEnd', target.x + 60, y);
+  await expect(inArbeit).toContainText('Konzept');
+  await expect(tabs.nth(1)).toHaveText('In Arbeit 1');
+
+  // Kalender: starts at the next day with tasks.
+  await page.getByRole('button', { name: 'Kalender' }).click();
+  await expect(page.locator('.kanban-tabs button[aria-pressed="true"]')).toContainText('12.12.2099');
+});
