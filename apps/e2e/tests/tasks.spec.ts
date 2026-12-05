@@ -87,8 +87,14 @@ test('Kanban: cards move between status columns and to Erledigt', async ({ page 
   // And back: open again, in the column it was dropped on.
   await page.locator('.kanban-card', { hasText: 'Rechnung' }).dragTo(col('Wartet').locator('.kanban-col__cards'));
   await expect(col('Wartet')).toContainText('Rechnung');
-  const items = (await (await page.request.get(`/api/v1/lists/${list.id}?items=all`)).json()).items as { name: string; status: string; checked: boolean }[];
-  expect(items.find((i) => i.name === 'Rechnung')).toMatchObject({ status: 'Wartet', checked: false });
+  // The board shows it at once; the server has it once the change is synced.
+  await expect
+    .poll(async () => {
+      const items = (await (await page.request.get(`/api/v1/lists/${list.id}?items=all`)).json()).items as { name: string; status: string; checked: boolean }[];
+      const r = items.find((i) => i.name === 'Rechnung');
+      return r && { status: r.status, checked: r.checked };
+    })
+    .toEqual({ status: 'Wartet', checked: false });
 });
 
 test('Kanban: the order within a column is set by hand', async ({ page }, info) => {
