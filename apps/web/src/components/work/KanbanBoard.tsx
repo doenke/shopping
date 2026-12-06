@@ -22,7 +22,7 @@ import {
   type ItemRow,
   type ListRow,
 } from '@shopping/shared';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { setChecked, updateItem } from '../../actions';
 import { entryKeys, focusItem } from '../../keyboard';
 import { useLinkDrop } from '../../linkDrop';
@@ -159,8 +159,10 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
    * Dragging with the mouse (or a pen): own pointer handling instead of the browser's drag and drop,
    * which in Chrome can report the previously dragged card after cards moved columns.
    */
-  const pending = useRef<{ id: string; x: number; y: number; dx: number; dy: number; width: number } | null>(null);
-  const [drag, setDrag] = useState<{ id: string; x: number; y: number; dx: number; dy: number; width: number } | null>(null);
+  /** `column`: where the card was picked up. */
+  type Drag = { id: string; column?: string; x: number; y: number; dx: number; dy: number; width: number };
+  const pending = useRef<Drag | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
   const dragged = useRef(false);
   const [checking, setChecking] = useState<string | null>(null);
   /** A card moved by keyboard: give it the focus back after it was re-drawn. */
@@ -259,6 +261,25 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
     press.current = null;
   };
   const board = useRef<HTMLDivElement>(null);
+  /**
+   * A column that must stay where it is on screen while columns come and go (Kalender: "Ohne Datum" and the
+   * days in short gaps appear while dragging and go again afterwards).
+   */
+  const anchor = useRef<{ column: string; left: number; until: number } | null>(null);
+  const columnEl = (id: string) => board.current?.querySelector<HTMLElement>(`:scope > [data-column="${CSS.escape(id)}"]`) ?? null;
+  const holdColumn = (id: string | undefined) => {
+    const el = id ? columnEl(id) : null;
+    anchor.current = el && id ? { column: id, left: el.getBoundingClientRect().left, until: Date.now() + 2000 } : null;
+  };
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    if (!a || Date.now() > a.until) return void (anchor.current = null);
+    // A day that only showed while dragging comes back once the move is saved: wait for it.
+    const el = columnEl(a.column);
+    if (!el || !board.current) return;
+    board.current.scrollLeft += el.getBoundingClientRect().left - a.left;
+    anchor.current = null;
+  }, [columns]);
   /** Where the finger/pointer is while dragging (for scrolling along at the edges). */
   const pointer = useRef<{ x: number; y: number } | null>(null);
 
@@ -270,6 +291,7 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
       if (!p) return;
       pointer.current = { x: e.clientX, y: e.clientY };
       if (!dragged.current && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) return;
+      if (!dragged.current) holdColumn(p.column);
       dragged.current = true;
       setDrag({ ...p, x: e.clientX, y: e.clientY });
       // Over a list in the sidebar: into that list; else a column of the board.
@@ -290,6 +312,8 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
           const target = dropAt(e.clientX, e.clientY, p.id);
           const item = items.find((i) => i.id === p.id);
           if (item && target) {
+            // The column it went to stays in view when the extra ones go.
+            holdColumn(target.column);
             moveTo(item, target.column, target.column === DONE ? undefined : target.index);
             // The other selected cards come along (at the end of that column).
             for (const id of selectedOr(p.id)) {
@@ -334,6 +358,9 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
   useEffect(() => {
     if (!dragging) return;
     let frame = 0;
+    // A card picked up near an edge must not scroll away at once: only after the finger was away from it.
+    let armedX = false;
+    let armedY = false;
     const step = () => {
       const at = pointer.current;
       const el = board.current;
@@ -342,9 +369,13 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
         const r = el.getBoundingClientRect();
         const dx = at.x < r.left + EDGE ? -1 : at.x > r.right - EDGE ? 1 : 0;
         const dy = at.y < EDGE ? -1 : at.y > window.innerHeight - EDGE ? 1 : 0;
-        if (dx) el.scrollLeft += dx * 8;
-        if (dy) window.scrollBy(0, dy * 10);
-        if (dx || dy) setOver(dropAt(at.x, at.y, p.id));
+        armedX ||= dx === 0 || Math.abs(at.x - p.x) > EDGE;
+        armedY ||= dy === 0 || Math.abs(at.y - p.y) > EDGE;
+        const sx = armedX ? dx : 0;
+        const sy = armedY ? dy : 0;
+        if (sx) el.scrollLeft += sx * 8;
+        if (sy) window.scrollBy(0, sy * 10);
+        if (sx || sy) setOver(dropAt(at.x, at.y, p.id));
       }
       frame = requestAnimationFrame(step);
     };
@@ -449,7 +480,8 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
         onPointerDown={(e) => {
           if (e.button !== 0 || (e.target as HTMLElement).closest('a')) return;
           const r = e.currentTarget.getBoundingClientRect();
-          const start = { id: item.id, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, width: r.width };
+          const column = e.currentTarget.closest<HTMLElement>('[data-column]')?.dataset.column;
+          const start = { id: item.id, column, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, width: r.width };
           if (e.pointerType !== 'touch') {
             pending.current = start;
             return;
@@ -463,6 +495,7 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
             timer: setTimeout(() => {
               press.current = null;
               pending.current = start;
+              holdColumn(start.column);
               dragged.current = true;
               pointer.current = { x: start.x, y: start.y };
               navigator.vibrate?.(15);
@@ -591,12 +624,16 @@ export function KanbanBoard({ list, items, index, selected, onSelect, onOpen, vi
         onScroll={onBoardScroll}
         className={`kanban${byDay ? ' kanban--days' : ''}${compact ? ' kanban--swipe' : ''}${drag ? ' kanban--dragging' : ''}`}
       >
-        {columns.open.map((c) => [
-          c.gap ? (
-            <div key={`gap:${c.id}`} className="kanban-gap" title={`${c.gap} ${c.gap === 1 ? 'Tag' : 'Tage'} ohne Aufgaben`} aria-hidden>
-              {c.gap} {c.gap === 1 ? 'Tag' : 'Tage'}
-            </div>
-          ) : null,
+        {/* One flat, keyed list: columns that come and go while dragging must not re-create the others
+            (the card under a finger would be replaced, and the phone takes the gesture as scrolling). */}
+        {columns.open.flatMap((c) => [
+          ...(c.gap
+            ? [
+                <div key={`gap:${c.id}`} className="kanban-gap" title={`${c.gap} ${c.gap === 1 ? 'Tag' : 'Tage'} ohne Aufgaben`} aria-hidden>
+                  {c.gap} {c.gap === 1 ? 'Tag' : 'Tage'}
+                </div>,
+              ]
+            : []),
           column(c.id, c.title, c.items, undefined, c.cls, c.sub),
         ])}
         {/* "Erledigt" only when the list settings say so; otherwise done cards just leave the board. */}

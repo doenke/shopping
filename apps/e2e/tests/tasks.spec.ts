@@ -455,3 +455,46 @@ test('phones: Kanban and Kalender as columns to swipe, a long press drags a card
   await page.getByRole('button', { name: 'Kalender' }).click();
   await expect(page.locator('.kanban-tabs button[aria-pressed="true"]')).toContainText('12.12.2099');
 });
+
+test('phones: in the Kalender a card can be dragged again and again (the columns stay put)', async ({ page }, info) => {
+  test.skip(!phone(page), 'the swipe board is for phones');
+  await login(page, `Ole ${info.project.name}`);
+  const list = await (await page.request.post('/api/v1/lists', { data: { name: 'Festtage', type: 'todo' } })).json();
+  await page.request.post(`/api/v1/lists/${list.id}/items`, { data: { items: ['Gans !20.12.2099', 'Ente !24.12.2099'] } });
+  await page.goto(`/#/list/${list.id}`);
+  await page.getByRole('button', { name: 'Kalender' }).click();
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const width = page.viewportSize()!.width;
+  const day = (d: string) => page.locator(`.kanban > [data-column="2099-12-${d}"]`);
+  const columnAt = (x: number, y: number) =>
+    page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest<HTMLElement>('[data-column]')?.dataset.column ?? null, [x, y]);
+
+  // Twice: a day later each time.
+  for (const [from, to] of [
+    ['20', '21'],
+    ['21', '22'],
+  ] as const) {
+    const card = day(from).locator('.kanban-card', { hasText: 'Gans' });
+    await card.scrollIntoViewIfNeeded();
+    const box = (await card.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await touch('touchStart', box.x + 20, y);
+    await page.waitForTimeout(500);
+    await touch('touchMove', box.x + 30, y);
+    await expect(page.locator('.kanban-ghost')).toBeVisible();
+    // "Ohne Datum" and the days in between showed up – the day under the finger is still the same.
+    await expect(page.locator('.kanban > [data-column="__none__"]')).toHaveCount(1);
+    expect(await columnAt(box.x + 30, y)).toBe(`2099-12-${from}`);
+    await touch('touchMove', width - 10, y);
+    await expect.poll(async () => (await day(to).boundingBox())?.x ?? width).toBeLessThan(width / 2);
+    await touch('touchMove', width / 2, y);
+    const target = (await day(to).boundingBox())!;
+    await touch('touchMove', target.x + 40, y);
+    await touch('touchEnd', target.x + 40, y);
+    await expect(day(to)).toContainText('Gans');
+  }
+  const items = (await (await page.request.get(`/api/v1/lists/${list.id}?items=all`)).json()).items as { name: string; due: string }[];
+  expect(items.find((i) => i.name === 'Gans')!.due).toBe('2099-12-22');
+});
