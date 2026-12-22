@@ -209,12 +209,19 @@ Rechtsklick aufs Taskleisten-Icon „Arbeitsmodus“ und „Einkaufslisten“ al
   mehrere Einträge. Markierte (oder ein einzelner) lassen sich **auf eine Liste in der Seitenleiste ziehen**
   oder mit `V` („Verschieben nach …“) in eine andere Liste verschieben, im Kanban mit `Alt` + Pfeiltasten in
   die Nachbarspalte; `Entf` löscht alle, `Esc` hebt die Markierung auf. Verschieben und Löschen lassen sich
-  rückgängig machen. Der Status bleibt dabei in der alten Liste (in der neuen gilt deren Standard).
+  rückgängig machen. Der Status geht mit, wenn die neue Liste einen gleichnamigen hat (sonst gilt deren
+  Standard). Einen einzelnen Eintrag verschiebt auch **„In andere Liste verschieben …“** in seinen Details,
+  ebenso auf dem Handy.
 - **⋮ → Bearbeiten …**: Name, Beschreibung, Kategorie, Status, Kanban-Einstellung, Icon.
 - **⋮ → Berechtigungen …**: für den Haushalt oder nur für dich, **mit anderen Haushalten oder Personen
   teilen**, Einladungslink sehen, kopieren, teilen, erneuern (oder erst erstellen). In der Seitenleiste: 🔗 per Link, 👥 mit anderen geteilt (🔒 privat steht in der Liste selbst).
 - **⋮ → Als Text teilen …**: die offenen Einträge als Text, auf dem Handy in den Teilen-Dialog, am Laptop in
   die Zwischenablage; geht auch offline.
+- **⋮ → In andere Liste verschieben …**: alle Einträge (auch erledigte) kommen in die gewählte Liste, und
+  alle Verknüpfungen auf die Liste oder ihre Einträge zeigen danach auf die neue; auch das Mealie-Ziel zieht
+  mit um. „Ursprüngliche Liste behalten“ ist angehakt; ohne Haken wird die Liste gelöscht. Die Hauptliste
+  und Listen anderer Besitzer bleiben immer erhalten. Verknüpfungen in Listen, die du nicht sehen kannst
+  (z. B. private Listen anderer), ändern sich nicht.
 - **⋮ → Archivieren** (alle Listentypen) statt Löschen: die Liste wandert ins „Archiv“ der Seitenleiste. Dort
   holt *⋮ → Aus dem Archiv holen* sie zurück; *⋮ → Endgültig löschen* gibt es (für den Besitzer) nur im Archiv.
   Vorlagen lassen sich direkt löschen.

@@ -19,6 +19,7 @@ import { useFileDropOn } from '../../files';
 import { useEffect, useRef, useState } from 'react';
 import { deleteItem, restoreItem, setChecked, updateItem } from '../../actions';
 import { showToast } from '../../toast';
+import { MoveDialog, useMoveTargets } from '../MoveDialog';
 import { PeoplePicker, PersonCheckDialog, usePeopleSuggestions } from '../People';
 
 interface Props {
@@ -41,6 +42,8 @@ export function TaskDetail({ item, list, items, users, focusTitle, onClose }: Pr
   const [note, setNote] = useState(item.note ?? '');
   const [area, setArea] = useState(packingInfo(item).container ?? '');
   const [checking, setChecking] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const moveTargets = useMoveTargets(list.id);
   const fileDrop = useFileDropOn(item.id);
   const titleRef = useRef<HTMLInputElement>(null);
   const suggestions = usePeopleSuggestions(list, items);
@@ -207,11 +210,17 @@ export function TaskDetail({ item, list, items, users, focusTitle, onClose }: Pr
         <button type="button" className="btn" onClick={toggle}>
           {item.checked ? '↺ Wieder offen' : '☑ Erledigt'}
         </button>
+        {moveTargets.length > 0 && (
+          <button type="button" className="btn" title="In andere Liste verschieben" onClick={() => setMoving(true)}>
+            ↪ Verschieben …
+          </button>
+        )}
         <button type="button" className="btn btn--danger-quiet" onClick={remove}>
           Löschen
         </button>
       </div>
 
+      {moving && <MoveDialog ids={[item.id]} fromListId={list.id} onClose={() => setMoving(false)} />}
       {checking && <PersonCheckDialog item={item} verb="erledigt" onClose={() => setChecking(false)} />}
     </aside>
   );

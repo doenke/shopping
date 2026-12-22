@@ -30,6 +30,7 @@ import { sync } from './sync/engine';
 import { ListMenu } from './components/ListMenu';
 import { CommandPalette } from './components/CommandPalette';
 import { MoveDialog } from './components/MoveDialog';
+import { MoveListDialog } from './components/MoveListDialog';
 import { ShortcutHelp } from './components/ShortcutHelp';
 import { Toast } from './components/Toast';
 import { useShortcuts } from './keyboard';
@@ -223,6 +224,8 @@ function Shell({ me }: { me: Me }) {
   const [shortcutHelp, setShortcutHelp] = useState(false);
   /** Entries to move into another list (V, "Verschieben nach …"). */
   const [moving, setMoving] = useState<string[] | null>(null);
+  /** The list to move into another one (Listenmenü). */
+  const [movingList, setMovingList] = useState<ListRow | null>(null);
   useShortcuts({
     onSearch: () => setPalette(true),
     onHelp: () => setShortcutHelp(true),
@@ -338,6 +341,7 @@ function Shell({ me }: { me: Me }) {
       {palette && <CommandPalette lists={workMode ? workLists : ordered} onClose={() => setPalette(false)} />}
       {shortcutHelp && <ShortcutHelp onClose={() => setShortcutHelp(false)} />}
       {moving && <MoveDialog ids={moving} fromListId={list?.id} onClose={() => setMoving(null)} />}
+      {movingList && <MoveListDialog list={movingList} me={me} onClose={() => setMovingList(null)} />}
       <LinkedItem users={users} />
       {wide && (
         <button type="button" className="kbd-hint" onClick={() => setShortcutHelp(true)} title="Tastenkürzel anzeigen">
@@ -424,6 +428,7 @@ function Shell({ me }: { me: Me }) {
                       onApplyTemplate={() => setSyncDialog(true)}
                       onMembers={() => setShowMembers(true)}
                       onEdit={() => setEditing(true)}
+                      onMove={() => setMovingList(list)}
                       onCopied={() => setNotice('Liste als Text kopiert')}
                       onNotice={setNotice}
                     />

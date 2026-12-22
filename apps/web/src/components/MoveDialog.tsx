@@ -10,18 +10,25 @@ interface Props {
   ids: string[];
   /** The list the entries are on (not offered). */
   fromListId?: string;
+  /** Before moving, e.g. save what is being edited. */
+  before?: () => Promise<void>;
   onClose: () => void;
 }
 
-/** "Verschieben nach …" (V): pick a list, the entries move there – with "Rückgängig". */
-export function MoveDialog({ ids, fromListId, onClose }: Props) {
-  const ref = useRef<HTMLDialogElement>(null);
+/** The lists entries can move to: no templates, nothing from the archive, not the list itself. */
+export function useMoveTargets(fromListId?: string): ListRow[] {
   const me = useMe();
-  const lists = inUserOrder(
+  return inUserOrder(
     useLists().filter((l) => !l.isTemplate && !l.archivedAt && l.id !== fromListId),
     me?.listOrder,
     (l) => l.id,
   );
+}
+
+/** "Verschieben nach …" (V): pick a list, the entries move there – with "Rückgängig". */
+export function MoveDialog({ ids, fromListId, before, onClose }: Props) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const lists = useMoveTargets(fromListId);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   useEffect(() => ref.current?.showModal(), []);
@@ -29,6 +36,7 @@ export function MoveDialog({ ids, fromListId, onClose }: Props) {
 
   const choose = async (target: ListRow | undefined) => {
     if (!target) return;
+    await before?.();
     ref.current?.close();
     await moveAndTell(ids, target);
   };

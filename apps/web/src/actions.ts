@@ -1,7 +1,14 @@
 import {
   comparePositions,
   itemAttachments,
+  itemDone,
   itemRefs,
+  itemStatus,
+  listDefaultStatus,
+  listStatuses,
+  findStatus,
+  samePacking,
+  withStatus,
   URL_ATTACHMENT_ID,
   type AttachmentChanges,
   generateKeyBetween,
@@ -32,8 +39,6 @@ import {
   type ParsedItem,
   type ResetEvery,
   type ListStatus,
-  listDefaultStatus,
-  listStatuses,
   type SectionKey,
 } from '@shopping/shared';
 import { db } from './db';
@@ -126,26 +131,44 @@ export async function deleteItem(id: string): Promise<void> {
   await sync.mutateItem(id, { deleted: true });
 }
 
+export interface MovedItems {
+  originals: ItemRow[];
+  created: string[];
+  /** Other entries that linked to moved ones: their links as they were. */
+  relinked: { id: string; patch: ItemPatch }[];
+}
+
 /**
  * Entries into another list (dragged onto the sidebar, "Verschieben nach …"): created there with all
- * their fields, at the end, and removed here – the sync has no "change list". The status belongs to the
- * old list and stays behind. Returns what is needed for "Rückgängig".
+ * their fields, at the end, and removed here – the sync has no "change list". The status comes along if
+ * the new list has one of the same name. Returns what is needed for "Rückgängig".
  */
-export async function moveItems(ids: string[], targetId: string): Promise<{ originals: ItemRow[]; created: string[] }> {
+export async function moveItems(ids: string[], targetId: string): Promise<MovedItems> {
   const items = (await db.items.bulkGet(ids)).filter((i): i is ItemRow => !!i && !i.deleted && i.listId !== targetId);
-  if (!items.length) return { originals: [], created: [] };
-  let last = (await db.items.where('listId').equals(targetId).toArray())
-    .filter((i) => !i.deleted)
-    .reduce<string | null>((max, i) => (max === null || i.position > max ? i.position : max), null);
+  if (!items.length) return { originals: [], created: [], relinked: [] };
+  const there = (await db.items.where('listId').equals(targetId).toArray()).filter((i) => !i.deleted);
+  const lists = new Map((await db.lists.bulkGet([targetId, ...items.map((i) => i.listId)])).flatMap((l) => (l ? [[l.id, l] as const] : [])));
+  const target = lists.get(targetId);
+  const targetStatuses = target ? listStatuses(target) : [];
+  let last = there.reduce<string | null>((max, i) => (max === null || i.position > max ? i.position : max), null);
   const created: string[] = [];
   const changes: { id: string; patch: ItemPatch }[] = [];
   /** Old id → new id, to keep links to the moved entries. */
   const renamed = new Map<string, string>();
-  for (const item of [...items].sort((a, b) => comparePositions(a.position, b.position))) {
+  /** Copies the server will merge into an entry that is there already: copy id → that entry. */
+  const merged = new Map<string, ItemRow>();
+  const order = [...items].sort((a, b) => comparePositions(a.position, b.position));
+  for (const item of order) {
     const id = crypto.randomUUID();
-    renamed.set(item.id, id);
+    const same = item.checked ? undefined : there.find((i) => !i.checked && sameThing(i, item));
+    if (same) merged.set(id, same);
+    renamed.set(item.id, same?.id ?? id);
     last = generateKeyBetween(last, null);
+    const done = itemDone(item);
     const { status: _s, davName: _d, icalUid: _u, attachments: _a, ...attributes } = item.attributes;
+    const from = lists.get(item.listId);
+    const status = from && itemStatus(item, listStatuses(from), listDefaultStatus(from));
+    const sameStatus = status && findStatus(targetStatuses, status.name);
     // Attachments travel apart from the attributes (each with its own clock).
     const attachments: AttachmentChanges = Object.fromEntries(
       itemAttachments(item)
@@ -164,9 +187,9 @@ export async function moveItems(ids: string[], targetId: string): Promise<{ orig
         note: item.note,
         position: last,
         optional: item.optional,
-        attributes,
+        attributes: target && sameStatus ? withStatus(attributes, sameStatus.id, targetStatuses, listDefaultStatus(target)) : attributes,
         ...(Object.keys(attachments).length ? { attachments } : {}),
-        ...(item.checked ? { checked: true } : {}),
+        ...(item.checked ? { checked: true } : done.length ? { personChecks: Object.fromEntries(done.map((p) => [p, true])) } : {}),
       },
     });
     changes.push({ id: item.id, patch: { deleted: true } });
@@ -174,22 +197,88 @@ export async function moveItems(ids: string[], targetId: string): Promise<{ orig
   }
   // Entries linking to a moved one now point to its copy.
   const linking = await db.items.filter((i) => !i.deleted && itemRefs(i).some((r) => !!r.itemId && renamed.has(r.itemId))).toArray();
+  const relinked: MovedItems['relinked'] = [];
   for (const from of linking) {
     const fix: AttachmentChanges = {};
     for (const r of itemRefs(from)) if (r.itemId && renamed.has(r.itemId)) fix[r.id] = { ...r, itemId: renamed.get(r.itemId)!, listId: targetId };
     // The moved entry itself already carries its (fixed) links in its copy.
-    const own = changes.find((c) => c.id === renamed.get(from.id));
+    const copy = created[order.findIndex((i) => i.id === from.id)];
+    const own = changes.find((c) => c.id === copy);
     if (own) own.patch.attachments = { ...own.patch.attachments, ...fix };
-    else changes.push({ id: from.id, patch: { attachments: fix } });
+    else {
+      changes.push({ id: from.id, patch: { attachments: fix } });
+      relinked.push({ id: from.id, patch: { attachments: Object.fromEntries(itemRefs(from).flatMap((r) => (fix[r.id] ? [[r.id, r]] : []))) } });
+    }
+  }
+  // The server only adds up the amounts when it merges: note and attachments go to the entry that stays.
+  for (const [copy, stays] of merged) {
+    const { note, attachments } = changes.find((c) => c.id === copy)!.patch;
+    const patch: ItemPatch = {
+      ...(note && note !== stays.note ? { note: (stays.note ? `${stays.note}, ${note}` : note).slice(0, 500) } : {}),
+      ...(attachments ? { attachments } : {}),
+    };
+    if (Object.keys(patch).length) changes.push({ id: stays.id, patch });
   }
   await sync.mutateItems(changes);
-  return { originals: items, created };
+  return { originals: items, created, relinked };
+}
+
+/** What the server takes for the same entry (see findDuplicate there). */
+function sameThing(a: ItemRow, b: ItemRow): boolean {
+  const props = (i: ItemRow) => JSON.stringify(i.properties.map((p) => p.toLowerCase()).sort());
+  const same = b.catalogItemId ? a.catalogItemId === b.catalogItemId : !a.catalogItemId && a.name.toLowerCase() === b.name.toLowerCase();
+  return same && props(a) === props(b) && samePacking(packingInfo(a), packingInfo(b));
+}
+
+/**
+ * "In andere Liste verschieben …": everything on the list goes to the other one (done entries too), and
+ * every link to the list or to one of its entries now points there. Without `keep` the list is deleted
+ * (only its owner may do that). Returns how many entries moved.
+ */
+export async function moveList(list: ListRow, target: ListRow, keep: boolean): Promise<number> {
+  const ids = (await db.items.where('listId').equals(list.id).toArray()).filter((i) => !i.deleted).map((i) => i.id);
+  const moved = await moveItems(ids, target.id);
+  // Links to the whole list. An entry never links twice to a list, and not to the one it is on.
+  const linking = await db.items.filter((i) => !i.deleted && itemRefs(i).some((r) => r.listId === list.id && !r.itemId)).toArray();
+  await sync.mutateItems(
+    linking.map((i) => {
+      let there = i.listId === target.id || itemRefs(i).some((r) => r.listId === target.id && !r.itemId);
+      const attachments: AttachmentChanges = {};
+      for (const r of itemRefs(i)) {
+        if (r.listId !== list.id || r.itemId) continue;
+        attachments[r.id] = there ? null : { ...r, listId: target.id };
+        there = true;
+      }
+      return { id: i.id, patch: { attachments } };
+    }),
+  );
+  // Lists are deleted from the archive only, so it goes there in the same step.
+  if (!keep) await sync.mutateList(list.id, { archivedAt: list.archivedAt ?? new Date().toISOString(), deleted: true });
+  if (target.listType === 'shopping') void moveMealieInbox(list.id, target.id);
+  return moved.originals.length;
+}
+
+/** Mealie puts its entries on this list: then on the other one from now on. */
+async function moveMealieInbox(fromId: string, toId: string): Promise<void> {
+  try {
+    const res = await fetch('/api/v1/integrations/mealie');
+    if (!res.ok) return;
+    const { url, inbox } = (await res.json()) as { url: string | null; inbox: { enabled: boolean; targetListId: string | null } };
+    if (!url || inbox.targetListId !== fromId) return;
+    await fetch('/api/v1/integrations/mealie', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url, inbox: { enabled: inbox.enabled, targetListId: toId } }),
+    });
+  } catch {
+    // Offline: the target can be changed in the settings.
+  }
 }
 
 /** "Rückgängig" after moving: the originals come back, the copies go. */
-export async function undoMove(moved: { originals: ItemRow[]; created: string[] }): Promise<void> {
+export async function undoMove(moved: MovedItems): Promise<void> {
   await Promise.all(moved.originals.map(restoreItem));
-  await sync.mutateItems(moved.created.map((id) => ({ id, patch: { deleted: true } })));
+  await sync.mutateItems([...moved.created.map((id) => ({ id, patch: { deleted: true } })), ...moved.relinked]);
 }
 
 /** "Rückgängig" after deleting: the item comes back with all its fields (the local copy may be gone already). */

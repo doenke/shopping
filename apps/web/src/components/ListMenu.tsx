@@ -17,11 +17,25 @@ interface ListMenuProps {
   onApplyTemplate: () => void;
   onMembers: () => void;
   onEdit: () => void;
+  onMove: () => void;
   onCopied: () => void;
   onNotice: (text: string) => void;
 }
 
-export function ListMenu({ list, me, compact, membersSeen, hasTemplates, onClose, onApplyTemplate, onMembers, onEdit, onCopied, onNotice }: ListMenuProps) {
+export function ListMenu({
+  list,
+  me,
+  compact,
+  membersSeen,
+  hasTemplates,
+  onClose,
+  onApplyTemplate,
+  onMembers,
+  onEdit,
+  onMove,
+  onCopied,
+  onNotice,
+}: ListMenuProps) {
   const guest = me.isGuest;
   const isOwner = list.ownerId === me.id;
 
@@ -94,6 +108,18 @@ export function ListMenu({ list, me, compact, membersSeen, hasTemplates, onClose
           }}
         >
           Als Vorlage speichern
+        </button>
+      )}
+      {!list.isTemplate && !guest && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onMove();
+            onClose();
+          }}
+        >
+          In andere Liste verschieben …
         </button>
       )}
       {!list.isTemplate && !guest && (

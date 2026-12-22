@@ -35,6 +35,7 @@ import { db } from '../db';
 import { useCatalog, useLists, useMe } from '../hooks';
 import { Avatar } from './Avatar';
 import { IconCheck } from './IconCheck';
+import { MoveDialog, useMoveTargets } from './MoveDialog';
 import { PeoplePicker, usePeopleSuggestions } from './People';
 import { sync } from '../sync/engine';
 
@@ -212,7 +213,10 @@ export function ItemEditor({ item, list, items = [], users, onClose }: Props) {
     onClose();
   };
 
-  const save = async () => {
+  const moveTargets = useMoveTargets(list.id);
+  const [moving, setMoving] = useState(false);
+
+  const store = async () => {
     const q = parseQuantity(quantity);
     const amount: Amount | null = q !== null || unit ? { q, u: unit || null } : null;
     const amounts = [...(amount ? [amount] : []), ...item.amounts.slice(1)];
@@ -242,6 +246,9 @@ export function ItemEditor({ item, list, items = [], users, onClose }: Props) {
       }).catch(() => undefined);
       void sync.refreshCatalog();
     }
+  };
+  const save = async () => {
+    await store();
     onClose();
   };
 
@@ -265,7 +272,7 @@ export function ItemEditor({ item, list, items = [], users, onClose }: Props) {
   );
   const createdBy = item.createdBy ? users.get(item.createdBy) : undefined;
 
-  return (
+  const editor = (
     <dialog ref={ref} className="sheet" onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()} {...fileDrop}>
       <form
         method="dialog"
@@ -494,6 +501,14 @@ export function ItemEditor({ item, list, items = [], users, onClose }: Props) {
           )}
         </p>
 
+        {!isTemplate && moveTargets.length > 0 && (
+          <div className="sheet__meta">
+            <button type="button" className="link" onClick={() => setMoving(true)}>
+              ↪ In andere Liste verschieben …
+            </button>
+          </div>
+        )}
+
         {packing && shoppingLists.length > 0 && me && !me.isGuest && (
           <div className="sheet__meta">
             {toShopping === null ? (
@@ -611,5 +626,12 @@ export function ItemEditor({ item, list, items = [], users, onClose }: Props) {
         </footer>
       </form>
     </dialog>
+  );
+  return (
+    <>
+      {editor}
+      {/* What was changed here goes along. */}
+      {moving && <MoveDialog ids={[item.id]} fromListId={list.id} before={store} onClose={() => setMoving(false)} />}
+    </>
   );
 }
