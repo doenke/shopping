@@ -1,3 +1,7 @@
 pytest-homeassistant-custom-component==0.13.375
 # pytest-cov comes with it; strict typing check (quality scale: strict-typing)
 mypy==2.4.1
+# As in Home Assistant's own package_constraints.txt: newer ones do not fit the test package.
+habluetooth==7.1.2
+bluetooth-auto-recovery==1.6.4
+bleak==3.0.2

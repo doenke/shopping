@@ -224,7 +224,14 @@ test('links: from a packing list onto the shopping list – linked, the tile say
   await expect(dialog.locator('.attachment-group')).toContainText('Sonnencreme');
   await page.keyboard.press('Escape');
   await expect(sun.locator('.ref-chip')).toHaveText('🛒 0/1');
-  const [bought] = (await (await page.request.get(`/api/v1/lists/${shop.id}`)).json()).items as { id: string }[];
+  // The app shows it before the server has it.
+  let bought: { id: string } | undefined;
+  await expect
+    .poll(async () => {
+      [bought] = (await (await page.request.get(`/api/v1/lists/${shop.id}`)).json()).items;
+      return !!bought;
+    })
+    .toBe(true);
   await page.request.post(`/api/v1/items/${bought!.id}/check`);
   await expect(sun.locator('.ref-chip')).toHaveText('🛒 ✓');
 });
