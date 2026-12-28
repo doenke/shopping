@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import {
   Hlc,
+  parseHlc,
   applyItemPatch,
   applyPatch,
   defaultVisibility,
@@ -219,7 +221,7 @@ export class SyncService {
         seq: 0,
       };
       applyPatch(row, patch, ts);
-      // ToDo lists start private, everything else is for the household – unless chosen otherwise.
+      // ToDo lists and notebooks start private, everything else is for the household – unless chosen otherwise.
       if (patch.visibility === undefined) row.visibility = defaultVisibility(row.listType);
       await tx.insert(lists).values({
         id,
@@ -245,6 +247,13 @@ export class SyncService {
           .update(users)
           .set({ defaultListId: id, seq: nextSeq })
           .where(and(eq(users.id, userId), sql`${users.defaultListId} IS NULL`));
+      }
+      // The first notebook becomes the default one.
+      if (!row.isTemplate && row.listType === 'note') {
+        await tx
+          .update(users)
+          .set({ defaultNotebookId: id, seq: nextSeq })
+          .where(and(eq(users.id, userId), sql`${users.defaultNotebookId} IS NULL`));
       }
       return [id];
     }
@@ -464,16 +473,13 @@ export class SyncService {
     const listId = existing?.listId ?? patch.listId;
     if (!listId) throw new Rejection('missing_list');
     if (!(await this.hasAccess(tx, userId, listId))) throw new Rejection('forbidden');
-    if (patch.checked) {
-      // Templates only pre-fill new lists; nothing on them can be checked.
-      const [list] = await tx.select({ isTemplate: lists.isTemplate }).from(lists).where(eq(lists.id, listId));
+    const [list] = await tx.select({ isTemplate: lists.isTemplate, listType: lists.listType }).from(lists).where(eq(lists.id, listId));
+    const isNote = list?.listType === 'note';
+    const { listId: _l, personChecks, noteBase, ...rest } = patch;
+    if (patch.checked || (personChecks && Object.values(personChecks).some(Boolean))) {
+      // Templates only pre-fill new lists; nothing on them can be checked. Notes are never done.
       if (list?.isTemplate) throw new Rejection('template_not_checkable');
-    }
-
-    const { listId: _l, personChecks, ...rest } = patch;
-    if (personChecks && Object.values(personChecks).some(Boolean)) {
-      const [list] = await tx.select({ isTemplate: lists.isTemplate }).from(lists).where(eq(lists.id, listId));
-      if (list?.isTemplate) throw new Rejection('template_not_checkable');
+      if (isNote) throw new Rejection('note_not_checkable');
     }
     const effective: Partial<ItemRow> & { personChecks?: Record<string, boolean> } = { ...rest, ...(personChecks ? { personChecks } : {}) };
     if (patch.checked !== undefined) {
@@ -516,7 +522,7 @@ export class SyncService {
       stampChecked(row, false);
 
       // Two people added the same thing while offline: merge instead of duplicating.
-      if (!row.checked && !row.deleted) {
+      if (!row.checked && !row.deleted && !isNote) {
         const duplicate = await this.findDuplicate(tx, row);
         if (duplicate) {
           const target = toItemRow(duplicate);
@@ -536,7 +542,10 @@ export class SyncService {
 
     const row = toItemRow(existing);
     const was = row.checked;
+    const settled = isNote && noteBase !== undefined && effective.note !== undefined && (await this.settleNote(tx, userId, row, noteBase, effective.note, ts));
+    if (settled) delete effective.note;
     const applied = applyItemPatch(row, effective, ts);
+    if (settled) applied.push('note');
     if (applied.length === 0) return [];
     stampChecked(row, was);
     const { id: _id, seq: _seq, createdAt: _c, ...fields } = row;
@@ -545,6 +554,60 @@ export class SyncService {
       .set({ ...fields, seq: nextSeq })
       .where(eq(listItems.id, id));
     return [listId];
+  }
+
+  /**
+   * A note's text was changed, starting from `base`. Normally that is the text here, and the change goes on
+   * top. If someone else changed it meanwhile, theirs stays and this one is kept as a "Konfliktkopie" next to
+   * it – one copy per device, further changes made before it noticed go into the same copy. The text that
+   * stays gets a new clock, so the device takes it over. Returns false if the usual rules are enough.
+   */
+  private async settleNote(tx: Tx, userId: string, row: ItemRow, base: string | null, text: string | null, ts: string): Promise<boolean> {
+    const node = parseHlc(ts)?.node;
+    const byThisDevice = (clock: string | undefined) => !!clock && parseHlc(clock)?.node === node;
+    const current = row.note ?? '';
+    // Sent twice (the answer got lost), or both wrote the same.
+    if ((byThisDevice(row.hlc.note) && row.hlc.note! >= ts) || current === (text ?? '')) return false;
+    if (current === (base ?? '')) {
+      if ((row.hlc.note ?? '') < ts) return false;
+      // Based on this very text, only its clock is newer (settled before): the change still counts.
+      row.note = text;
+      row.hlc.note = this.clock.tick();
+      return true;
+    }
+    if (text) {
+      const copies = (
+        await tx
+          .select()
+          .from(listItems)
+          .where(and(eq(listItems.listId, row.listId), sql`${listItems.attributes} ->> 'conflictOf' = ${row.id}`))
+      ).map(toItemRow);
+      const mine = copies.find((c) => byThisDevice(c.hlc.note) && (c.hlc.note! >= ts || (c.note ?? '') === (base ?? '')));
+      if (!mine) {
+        const suffix = ' (Konfliktkopie)';
+        const name = `${row.name.slice(0, 120 - suffix.length)}${suffix}`;
+        await tx.insert(listItems).values({
+          ...row,
+          id: randomUUID(),
+          name,
+          note: text,
+          attributes: { conflictOf: row.id },
+          createdBy: userId,
+          createdAt: new Date().toISOString(),
+          deleted: false,
+          mergedInto: null,
+          hlc: { note: ts, name: ts },
+          seq: undefined,
+        });
+      } else if (mine.hlc.note! < ts) {
+        await tx
+          .update(listItems)
+          .set({ note: text, hlc: { ...mine.hlc, note: ts }, seq: nextSeq })
+          .where(eq(listItems.id, mine.id));
+      }
+    }
+    row.hlc.note = this.clock.tick();
+    return true;
   }
 
   private async findDuplicate(tx: Tx, row: ItemRow) {
@@ -569,9 +632,10 @@ export class SyncService {
   private async applyMe(tx: Tx, userId: string, patch: MePatch, ts: string): Promise<void> {
     const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
     if (!user) throw new Rejection('unknown_user');
-    if (patch.defaultListId && !(await this.hasAccess(tx, userId, patch.defaultListId))) throw new Rejection('forbidden');
+    for (const id of [patch.defaultListId, patch.defaultNotebookId]) if (id && !(await this.hasAccess(tx, userId, id))) throw new Rejection('forbidden');
     const state = {
       defaultListId: user.defaultListId,
+      defaultNotebookId: user.defaultNotebookId,
       categoryOrder: user.categoryOrder,
       listOrder: user.listOrder,
       sectionOrder: user.sectionOrder,
@@ -582,6 +646,7 @@ export class SyncService {
       .update(users)
       .set({
         defaultListId: state.defaultListId,
+        defaultNotebookId: state.defaultNotebookId,
         categoryOrder: state.categoryOrder,
         listOrder: state.listOrder,
         sectionOrder: state.sectionOrder,
@@ -726,11 +791,15 @@ export class SyncService {
         .where(and(eq(listMembers.listId, listId), eq(listMembers.userId, userId), eq(listMembers.removed, false)))
         .returning({ listId: listMembers.listId });
       if (updated.length) {
-        // Unset the main list if it was this one.
+        // Unset the main list (or default notebook) if it was this one.
         await this.db
           .update(users)
           .set({ defaultListId: null, seq: nextSeq })
           .where(and(eq(users.id, userId), eq(users.defaultListId, listId)));
+        await this.db
+          .update(users)
+          .set({ defaultNotebookId: null, seq: nextSeq })
+          .where(and(eq(users.id, userId), eq(users.defaultNotebookId, listId)));
       }
       if (updated.length) await this.refreshSharing(this.db, listId);
       return updated.length ? 'ok' : 'not_member';

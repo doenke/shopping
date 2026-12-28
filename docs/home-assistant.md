@@ -43,7 +43,8 @@ nach einem neuen.
 Jede hinzugefügte Liste wird eine **To-do-Liste** (`todo.einkauf`) plus **Sensor** mit der Zahl offener
 Artikel. Änderungen kommen per Push sofort an. Über Assist geht „Füge Milch zur Einkaufsliste hinzu“; freier
 Text läuft durch denselben Parser wie in der App („2 Liter Milch“ wird Milch · 2 l). ToDo-Listen haben
-Fälligkeitsdaten, bei ToDo- und Merklisten ist die Notiz die Beschreibung.
+Fälligkeitsdaten, bei ToDo- und Merklisten ist die Notiz die Beschreibung. Notizbücher
+werden nicht angeboten – dort gibt es nichts abzuhaken.
 
 Wer die Integration schon vor „Liste hinzufügen“ eingerichtet hatte, behält seine bisherigen Listen mit
 denselben Entitäten; neue kommen nur noch von Hand dazu.

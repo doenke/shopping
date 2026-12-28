@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { NOTE_MAX } from '@shopping/shared';
 import type { Config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { withIdempotency } from './idempotency.js';
@@ -14,7 +15,7 @@ const ItemObject = z.object({
   quantity: z.number().positive().nullable().optional().describe('Menge, z. B. 2'),
   unit: z.string().max(32).nullable().optional().describe('Einheit, z. B. „l“, „kg“, „Stk“, „Dose“'),
   properties: z.array(z.string().max(40)).max(20).optional().describe('Eigenschaften, z. B. ["bio", "laktosefrei"]'),
-  note: z.string().max(500).nullable().optional(),
+  note: z.string().max(NOTE_MAX).nullable().optional(),
   category: z.string().max(40).nullable().optional().describe('Kategorie-ID oder -Name, z. B. „Milch & Käse“'),
   person: z.string().max(40).nullable().optional().describe('Für wen, z. B. „Anna“; mehrere mit „+“: „Sönke + Ulli“ (wird pro Person abgehakt)'),
   container: z.string().max(40).nullable().optional().describe('Packliste: Packstück, z. B. „Koffer“'),
@@ -33,13 +34,17 @@ const ItemObject = z.object({
   status: z.string().max(60).nullable().optional().describe('ToDo-Liste: Status einer offenen Aufgabe, z. B. „In Arbeit“ (aus den Status der Liste)'),
 });
 const ListType = z
-  .enum(['shopping', 'packing', 'memo', 'todo'])
-  .describe('„shopping“ (Einkaufsliste), „packing“ (Packliste), „memo“ (Merkliste) oder „todo“ (ToDo-Liste, standardmäßig privat)');
+  .enum(['shopping', 'packing', 'memo', 'todo', 'note'])
+  .describe(
+    '„shopping“ (Einkaufsliste), „packing“ (Packliste), „memo“ (Merkliste), „todo“ (ToDo-Liste) oder „note“ (Notizbuch); die letzten beiden sind standardmäßig privat',
+  );
 const Description = z.string().max(300).nullable().describe('Worum es geht, z. B. „Filme und Serien, die wir sehen wollen“');
 const ItemInput = z.union([z.string().trim().min(1).max(2300).describe('Freitext, z. B. „2 kg Kartoffeln festkochend“ oder „Dune https://…“'), ItemObject]);
 
 const ListRef = z.object({ id: z.string().min(1).max(100).describe('Listen-ID, Name oder „default“ für die Hauptliste') });
 const ItemRef = z.object({ id: z.string().min(1).max(120).describe('Artikel-ID') });
+
+const NoteRef = z.object({ id: z.string().min(1).max(120).describe('Notiz: ID oder Titel') });
 
 const AddItemsBody = z
   .object({
@@ -129,8 +134,8 @@ export async function apiRoutes(app: FastifyInstance, opts: Options): Promise<vo
         name: z.string().trim().min(1).max(80),
         type: ListType.optional(),
         description: Description.optional(),
-        group: z.string().trim().max(40).optional().describe('ToDo-Listen: Kategorie, z. B. Arbeit, Hobby, Urlaub'),
-        private: z.boolean().optional().describe('Nur für mich – sonst sieht der ganze Haushalt die Liste (ToDo-Listen: standardmäßig privat)'),
+        group: z.string().trim().max(40).optional().describe('ToDo-Listen und Notizbücher: Kategorie, z. B. Arbeit, Hobby, Urlaub'),
+        private: z.boolean().optional().describe('Nur für mich – sonst sieht der ganze Haushalt die Liste (ToDo-Listen und Notizbücher: standardmäßig privat)'),
         template: z.string().optional(),
         isTemplate: z.boolean().optional(),
       }),
@@ -168,7 +173,7 @@ export async function apiRoutes(app: FastifyInstance, opts: Options): Promise<vo
       body: z.object({
         name: z.string().trim().min(1).max(80).optional(),
         description: Description.optional(),
-        group: z.string().trim().max(40).nullable().optional().describe('ToDo-Listen: Kategorie; leer/null = Allgemein'),
+        group: z.string().trim().max(40).nullable().optional().describe('ToDo-Listen und Notizbücher: Kategorie; leer/null = Allgemein'),
         archived: z.boolean().optional(),
         visibility: z.enum(['household', 'private']).optional().describe('Nur der Besitzer: mit dem Haushalt teilen oder privat'),
       }),
@@ -261,6 +266,60 @@ export async function apiRoutes(app: FastifyInstance, opts: Options): Promise<vo
   route('DELETE', '/api/v1/items/:id', { summary: 'Artikel entfernen', tag: 'Artikel', params: ItemRef }, async ({ userId, params }) => ({
     removed: await api.removeItems(userId, [params.id]),
   }));
+
+  // ---- notes ---------------------------------------------------------------
+
+  route(
+    'GET',
+    '/api/v1/notes',
+    {
+      summary: 'Notizen lesen und durchsuchen',
+      description: 'Aus allen Notizbüchern oder einem; angeheftete zuerst, dann die zuletzt geänderten. Der Text ist Markdown.',
+      tag: 'Notizen',
+      query: z.object({
+        q: z.string().max(100).optional().describe('Nur Notizen, die das in Titel oder Text haben'),
+        notebook: z.string().max(100).optional().describe('Notizbuch: ID oder Name'),
+        limit: z.coerce.number().int().min(1).max(200).default(50),
+      }),
+    },
+    ({ userId, query }) => api.notes(userId, { query: query.q, notebook: query.notebook, limit: query.limit }),
+  );
+
+  route(
+    'POST',
+    '/api/v1/notes',
+    {
+      summary: 'Notiz anlegen',
+      description: 'Ohne Notizbuch kommt sie ins Standard-Notizbuch; gibt es noch keins, wird „Notizen“ angelegt.',
+      tag: 'Notizen',
+      body: z.object({
+        title: z.string().trim().min(1).max(120),
+        text: z.string().max(NOTE_MAX).nullable().optional().describe('Markdown'),
+        notebook: z.string().max(100).optional().describe('Notizbuch: ID oder Name'),
+      }),
+    },
+    ({ userId, body }) => api.addNote(userId, body),
+  );
+
+  route('GET', '/api/v1/notes/:id', { summary: 'Einzelne Notiz', tag: 'Notizen', params: NoteRef }, ({ userId, params }) => api.note(userId, params.id));
+
+  route(
+    'PATCH',
+    '/api/v1/notes/:id',
+    {
+      summary: 'Notiz ändern oder ergänzen',
+      description: `Höchstens ${NOTE_MAX} Zeichen Text. Löschen geht mit DELETE /api/v1/items/:id.`,
+      tag: 'Notizen',
+      params: NoteRef,
+      body: z.object({
+        title: z.string().trim().min(1).max(120).optional(),
+        text: z.string().max(NOTE_MAX).nullable().optional().describe('Neuer Text (ersetzt den alten)'),
+        append: z.string().min(1).max(NOTE_MAX).optional().describe('Am Ende in einer neuen Zeile anhängen'),
+        pinned: z.boolean().optional().describe('Oben anheften'),
+      }),
+    },
+    ({ userId, params, body }) => api.updateNote(userId, params.id, body),
+  );
 
   // ---- helpers -------------------------------------------------------------
 

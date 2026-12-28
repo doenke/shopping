@@ -49,6 +49,8 @@ export function ListEditDialog({ list, me, groups, onClose, onSortCategories }: 
   const [kanbanDone, setKanbanDone] = useState(kanbanShowsDone(list));
   const [defaultStatus, setDefaultStatus] = useState<string | null>(listDefaultStatus(list)?.id ?? null);
   const todo = list.listType === 'todo';
+  /** ToDo lists and notebooks are grouped by Kategorie. */
+  const grouped = todo || list.listType === 'note';
 
   useEffect(() => ref.current?.showModal(), []);
 
@@ -62,7 +64,8 @@ export function ListEditDialog({ list, me, groups, onClose, onSortCategories }: 
           await editList(list, {
             name,
             description,
-            ...(todo ? { group, statuses, defaultStatus, kanbanDone } : {}),
+            ...(grouped ? { group } : {}),
+            ...(todo ? { statuses, defaultStatus, kanbanDone } : {}),
             ...(canAutoReset(list) ? { reset } : {}),
             ...(templates.length ? { askTemplates } : {}),
           });
@@ -91,7 +94,7 @@ export function ListEditDialog({ list, me, groups, onClose, onSortCategories }: 
           />
         </label>
 
-        {todo && (
+        {grouped && (
           <label className="field">
             <span>Kategorie</span>
             <input value={group} onChange={(e) => setGroup(e.target.value)} list="edit-todo-groups" placeholder="Allgemein" />

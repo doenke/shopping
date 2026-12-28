@@ -146,7 +146,7 @@ export function peopleOnItems(items: Pick<ItemRow, 'attributes' | 'deleted'>[]):
 }
 
 /** A patch as it is applied: the synced fields plus ticks for single persons. */
-export type ItemChange = Partial<ItemRow> & { personChecks?: Record<string, boolean>; attachments?: AttachmentChanges };
+export type ItemChange = Partial<ItemRow> & { personChecks?: Record<string, boolean>; attachments?: AttachmentChanges; noteBase?: string | null };
 
 function millisOf(ts: string): number {
   const m = Number(ts.slice(0, 13));
@@ -163,7 +163,7 @@ function millisOf(ts: string): number {
  * Used by the server and by the app's local copy alike.
  */
 export function applyItemPatch(row: ItemRow, patch: ItemChange, ts: string): string[] {
-  const { personChecks, attachments, ...rest } = patch;
+  const { personChecks, attachments, noteBase: _b, ...rest } = patch;
   if (rest.attributes) {
     const keep = row.attributes;
     const attrs: Record<string, unknown> = keepAttachments(rest.attributes, keep);

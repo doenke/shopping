@@ -1,4 +1,5 @@
 import {
+  NOTE_MAX,
   attributeLabels,
   inUserOrder,
   categoriesFor,
@@ -62,6 +63,7 @@ const NOTE_EXAMPLE: Record<ListType, string> = {
   packing: 'z. B. liegt im Keller',
   memo: 'z. B. ab Staffel 2',
   todo: 'z. B. Schrauben liegen in der Garage',
+  note: '',
 };
 
 function parseQuantity(s: string): number | null {
@@ -345,7 +347,7 @@ export function ItemEditor({ item, list, items = [], users, onClose }: Props) {
 
         <label className="field">
           <span>Notiz</span>
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={NOTE_EXAMPLE[list.listType]} />
+          <input value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} placeholder={NOTE_EXAMPLE[list.listType]} />
         </label>
 
         <div className="field">

@@ -43,6 +43,9 @@ html:root[data-accent='memo'] {
 html:root[data-accent='todo'] {
   --primary: #3f5f95;
 }
+html:root[data-accent='note'] {
+  --primary: #6d558f;
+}
 @media (prefers-color-scheme: dark) {
   html:root {
     --bg: #16181c;
@@ -67,6 +70,9 @@ html:root[data-accent='todo'] {
   }
   html:root[data-accent='todo'] {
     --primary: #8aaee0;
+  }
+  html:root[data-accent='note'] {
+    --primary: #b59ad6;
   }
   html:root {
     --primary-text: #12161c;

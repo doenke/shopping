@@ -20,3 +20,5 @@ export { generateKeyBetween } from 'fractional-indexing';
 export * from './plan-add.js';
 export * from './list-text.js';
 export * from './recurring.js';
+export * from './notes.js';
+export * from './markdown.js';

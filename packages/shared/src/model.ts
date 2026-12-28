@@ -3,7 +3,7 @@ export interface Amount {
   u: string | null;
 }
 
-export const LIST_TYPES = ['shopping', 'packing', 'memo', 'todo'] as const;
+export const LIST_TYPES = ['shopping', 'packing', 'memo', 'todo', 'note'] as const;
 export type ListType = (typeof LIST_TYPES)[number];
 
 /** Per-field HLC timestamps, used for last-writer-wins merging per field. */
@@ -74,6 +74,8 @@ export interface Me extends UserInfo {
   email: string | null;
   isAdmin: boolean;
   defaultListId: string | null;
+  /** The notebook notes go to when none is named (null: the first one). */
+  defaultNotebookId: string | null;
   /** Name of the user's household (null for guests). */
   household: string | null;
   /** The household is the owner household (members of OIDC_OWNER_GROUP). */
@@ -143,6 +145,8 @@ export interface ItemPatch {
   amounts?: Amount[];
   properties?: string[];
   note?: string | null;
+  /** Notes: the text this change of `note` started from – if it is another one by now, both are kept (see notes.ts). */
+  noteBase?: string | null;
   categoryId?: string | null;
   checked?: boolean;
   position?: string;
@@ -164,13 +168,14 @@ export interface CategoryPatch {
 
 export interface MePatch {
   defaultListId?: string | null;
+  defaultNotebookId?: string | null;
   categoryOrder?: string[];
   listOrder?: string[];
   sectionOrder?: SectionKey[];
 }
 
 /** The sections of the sidebar: one per list type, plus the templates. */
-export type SectionKey = 'shopping' | 'packing' | 'memo' | 'todo' | 'templates';
+export type SectionKey = 'shopping' | 'packing' | 'memo' | 'todo' | 'note' | 'templates';
 
 interface MutationBase {
   mid: string;

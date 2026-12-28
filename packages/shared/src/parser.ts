@@ -1,3 +1,4 @@
+import { parseNote } from './notes.js';
 import type { CatalogIndex } from './catalog-index.js';
 import type { Amount, ListType } from './model.js';
 import { extractDue } from './due.js';
@@ -95,6 +96,7 @@ function capitalize(s: string): string {
 }
 
 export function parseItem(text: string, catalog?: CatalogIndex, listType: ListType = 'shopping'): ParsedItem | null {
+  if (listType === 'note') return parseInput(text, catalog, listType)[0] ?? null;
   // A link first: its "#…" or "@…" are no Packstück or person.
   const linked = extractUrl(text);
   if (linked.url && !linked.text) {
@@ -213,6 +215,11 @@ export function parseItem(text: string, catalog?: CatalogIndex, listType: ListTy
 
 /** Splits and parses an input line; the list type decides which words are properties. */
 export function parseInput(text: string, catalog?: CatalogIndex, listType: ListType = 'shopping'): ParsedItem[] {
+  // Notes are text as typed: no quantities, no signs, never several entries.
+  if (listType === 'note') {
+    const note = parseNote(text);
+    return note ? [{ ...note, catalogItemId: null, categoryId: null, amounts: [], properties: [] }] : [];
+  }
   // One line with a link is one entry: links may contain semicolons.
   if (extractUrl(text).url && !text.trim().includes('\n')) {
     const one = parseItem(text.trim(), catalog, listType);

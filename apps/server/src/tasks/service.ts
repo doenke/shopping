@@ -30,9 +30,9 @@ export class TaskService {
     private readonly api: ShoppingApi,
   ) {}
 
-  /** Lists offered as task lists: everything the user sees, except templates and archived ones; in the user's order. */
+  /** Lists offered as task lists: everything the user sees, except notebooks, templates and archived ones; in the user's order. */
   async lists(userId: string): Promise<ListRow[]> {
-    const all = (await this.api.visibleLists(userId)).filter((l) => !l.isTemplate && !l.archivedAt && !l.deleted);
+    const all = (await this.api.visibleLists(userId)).filter((l) => l.listType !== 'note' && !l.isTemplate && !l.archivedAt && !l.deleted);
     const [u] = await this.db.select({ order: users.listOrder }).from(users).where(eq(users.id, userId));
     const order = u?.order ?? [];
     const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);

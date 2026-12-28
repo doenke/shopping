@@ -1,6 +1,6 @@
 import { canReset, type ListRow, type Me } from '@shopping/shared';
 import { useEffect } from 'react';
-import { checkAll, resetList, archiveList, deleteList, leaveList, saveAsTemplate, setMainList, shareListAsText } from '../actions';
+import { checkAll, resetList, archiveList, deleteList, leaveList, saveAsTemplate, setDefaultNotebook, setMainList, shareListAsText } from '../actions';
 import { ListAvatars } from './ListAvatars';
 import { SyncBadge } from './SyncBadge';
 import { db } from '../db';
@@ -12,6 +12,7 @@ interface ListMenuProps {
   /** Phones: sync state and the people with access are shown in the menu. */
   compact: boolean;
   membersSeen: number;
+  isDefaultNotebook: boolean;
   hasTemplates: boolean;
   onClose: () => void;
   onApplyTemplate: () => void;
@@ -35,8 +36,10 @@ export function ListMenu({
   onMove,
   onCopied,
   onNotice,
+  isDefaultNotebook,
 }: ListMenuProps) {
   const guest = me.isGuest;
+  const notebook = list.listType === 'note';
   const isOwner = list.ownerId === me.id;
 
   useEffect(() => {
@@ -97,7 +100,7 @@ export function ListMenu({
           Mit Vorlage abgleichen …
         </button>
       )}
-      {!list.isTemplate && !guest && (
+      {!list.isTemplate && !guest && !notebook && (
         <button
           type="button"
           role="menuitem"
@@ -138,7 +141,19 @@ export function ListMenu({
           {list.archivedAt ? 'Aus dem Archiv holen' : 'Archivieren'}
         </button>
       )}
-      {list.id !== me.defaultListId && !list.isTemplate && !list.archivedAt && !guest && (
+      {notebook && !isDefaultNotebook && !list.isTemplate && !list.archivedAt && !guest && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            void setDefaultNotebook(list.id);
+            onClose();
+          }}
+        >
+          ⭐ Als Standard-Notizbuch festlegen
+        </button>
+      )}
+      {list.id !== me.defaultListId && !notebook && !list.isTemplate && !list.archivedAt && !guest && (
         <button
           type="button"
           role="menuitem"
@@ -150,7 +165,7 @@ export function ListMenu({
           ⭐ Als Hauptliste festlegen
         </button>
       )}
-      {!list.isTemplate && (
+      {!list.isTemplate && !notebook && (
         <button
           type="button"
           role="menuitem"

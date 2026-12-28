@@ -40,6 +40,7 @@ import {
   type ResetEvery,
   type ListStatus,
   type SectionKey,
+  NOTE_MAX,
 } from '@shopping/shared';
 import { db } from './db';
 import { sync } from './sync/engine';
@@ -56,7 +57,7 @@ export async function addItems(listId: string, parsed: NewItem[]): Promise<Plann
   const list = await db.lists.get(listId);
   const persons = list && listPersons(list).length ? listPersons(list) : peopleOnItems(existing);
   const resolved = parsed.map((p) => resolvePeople(p, { isTemplate: !!list?.isTemplate, persons }));
-  const changes = planAdd(listId, existing, resolved, () => crypto.randomUUID());
+  const changes = planAdd(listId, existing, resolved, () => crypto.randomUUID(), { separate: list?.listType === 'note' });
   await sync.mutateItems(changesToApply(changes).map(({ id, patch }) => ({ id, patch })));
   // "*" / "*Hornbach": the place follows once it is known (position, search) – the entry is there already,
   // possibly an existing one it was merged into (under another name, or without any other change).
@@ -160,12 +161,14 @@ export async function moveItems(ids: string[], targetId: string): Promise<MovedI
   const order = [...items].sort((a, b) => comparePositions(a.position, b.position));
   for (const item of order) {
     const id = crypto.randomUUID();
-    const same = item.checked ? undefined : there.find((i) => !i.checked && sameThing(i, item));
+    // Notes stay apart, also under the same name – and are never ticked off.
+    const toNotes = target?.listType === 'note';
+    const same = item.checked || toNotes ? undefined : there.find((i) => !i.checked && sameThing(i, item));
     if (same) merged.set(id, same);
     renamed.set(item.id, same?.id ?? id);
     last = generateKeyBetween(last, null);
     const done = itemDone(item);
-    const { status: _s, davName: _d, icalUid: _u, attachments: _a, ...attributes } = item.attributes;
+    const { status: _s, davName: _d, icalUid: _u, attachments: _a, conflictOf: _c, ...attributes } = item.attributes;
     const from = lists.get(item.listId);
     const status = from && itemStatus(item, listStatuses(from), listDefaultStatus(from));
     const sameStatus = status && findStatus(targetStatuses, status.name);
@@ -189,7 +192,7 @@ export async function moveItems(ids: string[], targetId: string): Promise<MovedI
         optional: item.optional,
         attributes: target && sameStatus ? withStatus(attributes, sameStatus.id, targetStatuses, listDefaultStatus(target)) : attributes,
         ...(Object.keys(attachments).length ? { attachments } : {}),
-        ...(item.checked ? { checked: true } : done.length ? { personChecks: Object.fromEntries(done.map((p) => [p, true])) } : {}),
+        ...(toNotes ? {} : item.checked ? { checked: true } : done.length ? { personChecks: Object.fromEntries(done.map((p) => [p, true])) } : {}),
       },
     });
     changes.push({ id: item.id, patch: { deleted: true } });
@@ -214,7 +217,7 @@ export async function moveItems(ids: string[], targetId: string): Promise<MovedI
   for (const [copy, stays] of merged) {
     const { note, attachments } = changes.find((c) => c.id === copy)!.patch;
     const patch: ItemPatch = {
-      ...(note && note !== stays.note ? { note: (stays.note ? `${stays.note}, ${note}` : note).slice(0, 500) } : {}),
+      ...(note && note !== stays.note ? { note: (stays.note ? `${stays.note}, ${note}` : note).slice(0, NOTE_MAX) } : {}),
       ...(attachments ? { attachments } : {}),
     };
     if (Object.keys(patch).length) changes.push({ id: stays.id, patch });
@@ -490,6 +493,11 @@ export async function setMainList(id: string): Promise<void> {
   await sync.mutateMe({ defaultListId: id });
 }
 
+/** The notebook notes go to when none is named. */
+export async function setDefaultNotebook(id: string): Promise<void> {
+  await sync.mutateMe({ defaultNotebookId: id });
+}
+
 /** Own order of one list type's categories; the other types' order is kept. */
 export async function setCategoryOrder(listType: ListType, ids: string[], current: readonly string[] = []): Promise<void> {
   const own = new Set(categoriesFor(listType, await db.categories.toArray()).map((c) => c.id));
@@ -508,7 +516,7 @@ export async function editCategory(id: string, patch: Omit<CategoryPatch, 'listT
   await sync.mutateCategory(id, patch);
 }
 
-/** Own order of the sidebar sections (shopping, packing, memo, todo, templates). */
+/** Own order of the sidebar sections (shopping, packing, memo, todo, note, templates). */
 export async function setSectionOrder(keys: SectionKey[]): Promise<void> {
   await sync.mutateMe({ sectionOrder: keys });
 }
@@ -555,7 +563,7 @@ export async function shareList(list: ListRow, renew = false): Promise<void> {
     return;
   }
   const { url } = (await res.json()) as { url: string };
-  const text = `${list.listType === 'packing' ? 'Unsere Packliste' : list.listType === 'memo' ? 'Unsere Merkliste' : list.listType === 'todo' ? 'Unsere ToDo-Liste' : 'Unsere Einkaufsliste'} „${list.name}“`;
+  const text = `${list.listType === 'packing' ? 'Unsere Packliste' : list.listType === 'memo' ? 'Unsere Merkliste' : list.listType === 'todo' ? 'Unsere ToDo-Liste' : list.listType === 'note' ? 'Unser Notizbuch' : 'Unsere Einkaufsliste'} „${list.name}“`;
   if (navigator.share) {
     await navigator.share({ title: list.name, text, url }).catch(() => undefined);
   } else {

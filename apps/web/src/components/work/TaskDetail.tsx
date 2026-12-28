@@ -1,4 +1,5 @@
 import {
+  NOTE_MAX,
   dueOf,
   itemStatus,
   listStatuses,
@@ -176,7 +177,7 @@ export function TaskDetail({ item, list, items, users, focusTitle, onClose }: Pr
 
       <label className="work-field">
         <span>Notiz</span>
-        <textarea rows={5} value={note} onChange={(e) => setNote(e.target.value)} onBlur={saveNote} />
+        <textarea rows={5} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} onBlur={saveNote} />
       </label>
 
       <div className="work-field">

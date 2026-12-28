@@ -53,9 +53,9 @@ export function useWorkModeSetting(): boolean {
   return useStored(isWorkMode);
 }
 
-/** The lists of the Arbeitsmodus: ToDo lists in the Kategorie "Arbeit". */
+/** The lists of the Arbeitsmodus: ToDo lists and notebooks in the Kategorie "Arbeit". */
 export function isWorkList(list: ListRow, opts: { archived?: boolean } = {}): boolean {
-  if (list.listType !== 'todo' || list.isTemplate || !!list.archivedAt !== !!opts.archived) return false;
+  if ((list.listType !== 'todo' && list.listType !== 'note') || list.isTemplate || !!list.archivedAt !== !!opts.archived) return false;
   return (listGroup(list) ?? '').trim().toLowerCase() === 'arbeit';
 }
 

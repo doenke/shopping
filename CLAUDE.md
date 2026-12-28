@@ -54,12 +54,16 @@ genutzt), `apps/server` (Fastify 5, Drizzle, PostgreSQL), `apps/web` (React-PWA,
 - **Eintrags-Daten** stecken großteils in `attributes`: `due`, `person`/`persons`/`done`, `container`
   (Packstück/Bereich/Wo), `status`, `url` (erster Link), `attachments` (weitere Links, Orte). Helfer je
   Thema in `packages/shared/src/*.ts` (`due`, `packing`, `people`, `status`, `links`, `attachments`).
+- **Notizbücher** (Listentyp `note`): Text im Feld `note` (Markdown, `NOTE_MAX`), `notes.ts` + `markdown.ts` in
+  shared, `NotesView`/`NoteEditor`/`Markdown` im Web. Textänderungen immer mit `noteBase` (Ausgangstext) senden;
+  der Server legt bei Konflikt eine Kopie an (`settleNote`). Nie abhakbar, nie zusammengelegt, nicht in
+  CalDAV/JMAP/HA.
 - **Listen verschieben**: Der Server ignoriert `listId`-Änderungen – Verschieben = Kopie anlegen + Original
   löschen (`moveItems` in `apps/web/src/actions.ts`).
 - **Eingabezeichen** (Parser `packages/shared/src/parser.ts`): `@` wer, `#` Packstück/Bereich/Wo, `!` fällig,
   `*` Ort (allein: Standort), Link im Text. Semikolon (und neue Zeile) trennt Einträge, Komma nicht.
 - **Hinzufügen** überall über `planAdd` (`plan-add.ts`): legt zusammen statt zu verdoppeln.
-- **Web**: `App.tsx` (Routing, Seitenleiste), `components/ListView|PackingView|MemoView` (Kacheln),
+- **Web**: `App.tsx` (Routing, Seitenleiste), `components/ListView|PackingView|MemoView` (Kacheln), `NotesView` (Notizen),
   `components/work/*` (ToDo: Tabelle, Kanban, Details), `components/ItemEditor.tsx` (Details-Dialog),
   `components/Attachments.tsx`, Tastatur `keyboard.ts`, Auswahl `selection.ts`, Ziehen `itemDrag.ts`.
   CSS in `apps/web/src/styles/NN-*.css` (Reihenfolge in `styles.css`), Farben in `13-design.css`.

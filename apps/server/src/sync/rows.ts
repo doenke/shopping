@@ -68,6 +68,7 @@ export function toMe(r: UserRecord, household: string | null = null, householdIs
     email: r.email,
     isAdmin: r.isAdmin,
     defaultListId: r.defaultListId,
+    defaultNotebookId: r.defaultNotebookId,
     household,
     householdIsOwner,
     categoryOrder: r.categoryOrder,

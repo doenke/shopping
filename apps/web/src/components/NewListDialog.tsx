@@ -28,10 +28,17 @@ export const LIST_TYPE_LABEL: Record<ListType, string> = {
   packing: '🧳 Packliste',
   memo: '📌 Merkliste',
   todo: '✅ ToDo',
+  note: '📝 Notizbuch',
 };
 
-const DEFAULT_NAME: Record<ListType, string> = { shopping: 'Einkauf', packing: 'Urlaub', memo: 'Filme', todo: 'Aufgaben' };
-const TEMPLATE_NAME: Record<ListType, string> = { shopping: 'Wocheneinkauf Basis', packing: 'Wochenend-Trip', memo: 'Merkliste', todo: 'Frühjahrsputz' };
+const DEFAULT_NAME: Record<ListType, string> = { shopping: 'Einkauf', packing: 'Urlaub', memo: 'Filme', todo: 'Aufgaben', note: 'Notizen' };
+const TEMPLATE_NAME: Record<ListType, string> = {
+  shopping: 'Wocheneinkauf Basis',
+  packing: 'Wochenend-Trip',
+  memo: 'Merkliste',
+  todo: 'Frühjahrsputz',
+  note: 'Notizen',
+};
 
 interface Props {
   templates: ListRow[];
@@ -100,9 +107,12 @@ export function NewListDialog({ templates: allTemplates, groups = [], initialTyp
   // Type change: sensible defaults, as long as the user has not typed a name.
   const chooseType = (t: ListType) => {
     setType(t);
+    // Notebooks have no templates.
+    const template = asTemplate && t !== 'note';
+    setAsTemplate(template);
     setTemplateIds([]);
     setIsPrivate(defaultVisibility(t) === 'private');
-    if (!nameTouched) setName(asTemplate ? TEMPLATE_NAME[t] : DEFAULT_NAME[t]);
+    if (!nameTouched) setName(template ? TEMPLATE_NAME[t] : DEFAULT_NAME[t]);
   };
   const chooseTemplateMode = (on: boolean) => {
     setAsTemplate(on);
@@ -118,7 +128,7 @@ export function NewListDialog({ templates: allTemplates, groups = [], initialTyp
       description || listDescriptionOf(template),
       isPrivate ? 'private' : 'household',
       templateIds.filter((id) => chosenTemplates.some((t) => t.id === id)),
-      type === 'todo' ? group : undefined,
+      type === 'todo' || type === 'note' ? group : undefined,
       resettable ? reset : null,
       forEachChosen ? chosenPersons : [],
     );
@@ -193,7 +203,7 @@ export function NewListDialog({ templates: allTemplates, groups = [], initialTyp
           />
         </label>
 
-        {type === 'todo' && (
+        {(type === 'todo' || type === 'note') && (
           <label className="field">
             <span>Kategorie</span>
             <input value={group} onChange={(e) => setGroup(e.target.value)} list="todo-groups" placeholder="Allgemein" />
@@ -226,10 +236,12 @@ export function NewListDialog({ templates: allTemplates, groups = [], initialTyp
           </div>
         )}
 
-        <label className="check field">
-          <input type="checkbox" checked={asTemplate} onChange={(e) => chooseTemplateMode(e.target.checked)} /> Als Vorlage anlegen (nicht abhakbar, füllt neue
-          Listen vor)
-        </label>
+        {type !== 'note' && (
+          <label className="check field">
+            <input type="checkbox" checked={asTemplate} onChange={(e) => chooseTemplateMode(e.target.checked)} /> Als Vorlage anlegen (nicht abhakbar, füllt
+            neue Listen vor)
+          </label>
+        )}
         <label className="check field">
           <input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} /> Privat – nur für mich (sonst sieht der ganze Haushalt
           sie)

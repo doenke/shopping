@@ -21,6 +21,7 @@ import type { RemoteCheck } from '../sync/engine';
 import { AddBar } from './AddBar';
 import { useLinkDrop } from '../linkDrop';
 import { ItemEditor } from './ItemEditor';
+import { NotesView } from './NotesView';
 import { MemoView } from './MemoView';
 import { PackingView } from './PackingView';
 import { TodoView } from './TodoView';
@@ -48,6 +49,7 @@ export const ListView = forwardRef<HTMLInputElement, Props>(function ListView(pr
   if (props.list.listType === 'todo' && !props.list.isTemplate)
     return <TaskBoard list={props.list} items={props.items} index={props.index} users={props.users} compact={!props.desktop} />;
   if (props.list.listType === 'todo') return <TodoView ref={addRef} {...props} />;
+  if (props.list.listType === 'note') return <NotesView ref={addRef} list={props.list} items={props.items} users={props.users} compact={!props.desktop} />;
   return <ShoppingView ref={addRef} {...props} />;
 });
 

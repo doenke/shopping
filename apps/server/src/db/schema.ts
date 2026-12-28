@@ -56,6 +56,7 @@ export const users = pgTable('users', {
   /** Only OIDC users belong to a household; guests never do. */
   householdId: uuid('household_id').references(() => households.id, { onDelete: 'set null' }),
   defaultListId: uuid('default_list_id'),
+  defaultNotebookId: uuid('default_notebook_id'),
   /** Own order of categories and of the lists in the sidebar (ids). */
   categoryOrder: jsonb('category_order').$type<string[]>().notNull().default([]),
   listOrder: jsonb('list_order').$type<string[]>().notNull().default([]),

@@ -84,7 +84,7 @@ export interface RefSummary {
   total: number;
 }
 
-const SUMMARY_ORDER: ListRow['listType'][] = ['shopping', 'packing', 'todo', 'memo'];
+const SUMMARY_ORDER: ListRow['listType'][] = ['shopping', 'packing', 'todo', 'memo', 'note'];
 
 /**
  * The link summaries of many entries at once (a ToDo list's cards and rows). Per linked list: the linked
@@ -130,6 +130,8 @@ export function useRefSummaries(items: ItemRow[]): Map<string, RefSummary[]> {
         const sums = new Map<RefSummary['listType'], RefSummary>();
         for (const [listId, entries] of byList) {
           const type = lists.get(listId)!.listType;
+          // Notes are never done – nothing to count.
+          if (type === 'note') continue;
           const s = sums.get(type) ?? { listType: type, done: 0, total: 0 };
           s.total += entries.length;
           s.done += entries.filter((e) => e.checked).length;

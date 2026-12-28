@@ -120,7 +120,7 @@ function UserHelp({ me }: { me: Me }) {
         per „Teilen → Shopping“ schicken.
       </p>
 
-      <h3>Vier Sorten Listen</h3>
+      <h3>Fünf Sorten Listen</h3>
       <ul>
         <li>
           🛒 <strong>Einkauf</strong> – nach Gängen sortiert, Gekauftes rutscht nach unten.
@@ -133,6 +133,10 @@ function UserHelp({ me }: { me: Me }) {
         </li>
         <li>
           ✅ <strong>ToDo</strong> – erst mal nur für dich, auf Wunsch auch wiederkehrend.
+        </li>
+        <li>
+          📝 <strong>Notizbuch</strong> – kurze Notizen mit Fett, Listen und Checkboxen (Markdown). Speichert von selbst; ändern zwei gleichzeitig, bleiben
+          beide Fassungen.
         </li>
       </ul>
       <p>

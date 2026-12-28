@@ -65,7 +65,7 @@ const TODO: Record<string, string> = {
  * Words the input line turns into properties, per list type. Merklisten have none:
  * "Der kleine Prinz" stays a title.
  */
-const KNOWN: Record<ListType, Record<string, string>> = { shopping: SHOPPING, packing: PACKING, memo: {}, todo: TODO };
+const KNOWN: Record<ListType, Record<string, string>> = { shopping: SHOPPING, packing: PACKING, memo: {}, todo: TODO, note: {} };
 
 /** The chips offered in the editor, per list type. */
 const SUGGESTED: Record<ListType, string[]> = {
@@ -73,6 +73,7 @@ const SUGGESTED: Record<ListType, string[]> = {
   packing: ['Handgepäck', 'zuletzt einpacken', 'aufladen', 'kaufen', 'leihen', 'zerbrechlich', 'wichtig', 'waschen'],
   memo: ['Highlight', 'zu zweit', 'mit Kindern', 'mit Freunden', 'Kino', 'gratis', 'reservieren', 'leihen'],
   todo: ['wichtig', 'dringend', 'schnell erledigt', 'draußen', 'Hilfe nötig', 'Material kaufen', 'wartet'],
+  note: [],
 };
 
 /** Grocery suggestions (kept for callers that know no list type). */

@@ -1,4 +1,4 @@
-import { extractUrl, findUrl, inUserOrder, linkLabel, parseInput, type CatalogIndex, type ListRow } from '@shopping/shared';
+import { NOTE_MAX, defaultNotebook, extractUrl, findUrl, inUserOrder, linkLabel, parseInput, type CatalogIndex, type ListRow } from '@shopping/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addItems, addLink, linkTitle } from '../actions';
@@ -92,11 +92,16 @@ export function ShareDialog({ shared, index, onRecipe, onClose }: Props) {
       .finally(() => setLoadingTitle(false));
   }, [url]);
 
-  const text = [shared.title, shared.text].filter(Boolean).join(' ');
+  const toNotes = target?.listType === 'note';
+  // As a note: the title in the first line, the text below as it is.
+  const text = [shared.title, shared.text].filter(Boolean).join(toNotes ? '\n' : ' ');
   const items = useMemo(
     () => (url || shared.files || !target ? [] : parseInput(text, index, target.listType)),
     [url, shared.files, text, index, target?.listType],
   );
+
+  const tooLong = toNotes && items.some((i) => (i.note?.length ?? 0) > NOTE_MAX);
+  const notebook = defaultNotebook(lists, me?.defaultNotebookId);
 
   const submit = async () => {
     if (!target) return;
@@ -113,7 +118,7 @@ export function ShareDialog({ shared, index, onRecipe, onClose }: Props) {
         );
       await db.shared.delete(shared.files!);
     } else if (url) await addLink(target.id, url, name);
-    else if (items.length) await addItems(target.id, items);
+    else if (items.length) await addItems(target.id, toNotes ? items.map((i) => ({ ...i, note: i.note?.slice(0, NOTE_MAX) ?? null })) : items);
     navigate({ page: 'list', listId: target.id });
     ref.current?.close();
   };
@@ -162,10 +167,15 @@ export function ShareDialog({ shared, index, onRecipe, onClose }: Props) {
         ) : (
           <p className="share__text">
             {items.length ? items.map((i) => i.name).join(', ') : text}
-            <small className="muted"> – {items.length === 1 ? '1 Eintrag' : `${items.length} Einträge`}</small>
+            <small className="muted"> – {toNotes ? 'eine Notiz' : items.length === 1 ? '1 Eintrag' : `${items.length} Einträge`}</small>
           </p>
         )}
 
+        {tooLong && (
+          <p className="muted" role="status">
+            Der Text ist länger als {NOTE_MAX} Zeichen – in die Notiz kommt nur der Anfang.
+          </p>
+        )}
         <label className="field">
           <span>Auf die Liste</span>
           <select value={target?.id ?? ''} onChange={(e) => setTargetId(e.target.value)}>
@@ -189,6 +199,11 @@ export function ShareDialog({ shared, index, onRecipe, onClose }: Props) {
               }}
             >
               🍳 Zutaten aus dem Rezept
+            </button>
+          )}
+          {notebook && !toNotes && (
+            <button type="button" className="btn" onClick={() => setTargetId(notebook.id)}>
+              📝 Als Notiz
             </button>
           )}
           <span className="spacer" />

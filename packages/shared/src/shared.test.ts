@@ -30,6 +30,8 @@ import {
   URL_ATTACHMENT_ID,
 } from './attachments.js';
 import { listAsText } from './list-text.js';
+import { markdownExcerpt, parseInline, parseMarkdown, toggleCheckbox } from './markdown.js';
+import { sortNotes } from './notes.js';
 import type { ItemRow } from './model.js';
 import { seedCatalog } from './seed-catalog.js';
 
@@ -796,5 +798,78 @@ describe('attachments', () => {
     // Only ids that look like ids.
     expect(toAttachment({ id: 'x', at: '', type: 'ref', listId: 'kaputt' })).toBeNull();
     expect(toAttachment({ id: 'x', at: '', type: 'ref', listId, itemId: 'kaputt' })).toBeNull();
+  });
+});
+
+describe('notes', () => {
+  const clock = (ms: number) => `${String(ms).padStart(13, '0')}:0000:a`;
+  const note = (id: string, over: Partial<ItemRow> = {}) =>
+    ({ id, name: id, note: null, attributes: {}, checked: false, deleted: false, createdAt: '2026-01-01T00:00:00Z', hlc: {}, ...over }) as ItemRow;
+
+  it('takes text as it is: first line = title, no signs, one note', () => {
+    expect(parseInput('Heizung; 2 l Öl #Keller @Anna !morgen *hier', undefined, 'note')).toMatchObject([
+      { name: 'Heizung; 2 l Öl #Keller @Anna !morgen *hier', note: null, amounts: [] },
+    ]);
+    expect(parseInput('# WLAN\n\n- Gast: https://a.de/x\n- [ ] Router; neu', undefined, 'note')).toMatchObject([
+      { name: 'WLAN', note: '- Gast: https://a.de/x\n- [ ] Router; neu' },
+    ]);
+    const long = 'Wort '.repeat(40).trim();
+    const [p] = parseInput(long, undefined, 'note');
+    expect(p!.name.length).toBeLessThanOrEqual(120);
+    expect(p!.note).toBe(long);
+    expect(parseInput('  ', undefined, 'note')).toEqual([]);
+  });
+
+  it('never merges, sorts pinned and last changed first', () => {
+    const plan = planAdd('l', [{ ...note('x'), name: 'Idee' } as never], parseInput('Idee', undefined, 'note'), () => 'new', { separate: true });
+    expect(plan).toMatchObject([{ id: 'new', kind: 'created' }]);
+    const old = note('old', { hlc: { note: clock(1000), attributes: clock(9000) } });
+    const fresh = note('fresh', { hlc: { name: clock(1000), 'att:1': clock(3000) } });
+    const pinned = note('pinned', { hlc: { name: clock(500) }, attributes: { pinned: true } });
+    expect(sortNotes([old, fresh, pinned]).map((i) => i.id)).toEqual(['pinned', 'fresh', 'old']);
+    expect(listAsText({ name: 'Haus', listType: 'note', isTemplate: false, settings: {} }, [{ ...old, note: 'Text' }, pinned])).toBe(
+      'Haus\n\npinned\n\nold\nText',
+    );
+  });
+
+  it('reads Markdown', () => {
+    expect(parseMarkdown('# Titel\nzwei **fette** Wörter\nund mehr\n\n- a\n  - [x] b\n3. c\n> Zitat\n```\n**roh**\n```\n---')).toMatchObject([
+      { type: 'heading', level: 1 },
+      { type: 'paragraph', lines: [[{ text: 'zwei ' }, { type: 'bold', children: [{ text: 'fette' }] }, { text: ' Wörter' }], [{ text: 'und mehr' }]] },
+      {
+        type: 'list',
+        items: [
+          { depth: 0, number: null, line: 4 },
+          { depth: 1, checked: true, line: 5 },
+          { depth: 0, number: 3 },
+        ],
+      },
+      { type: 'quote' },
+      { type: 'code', text: '**roh**' },
+      { type: 'rule' },
+    ]);
+    // Only real links; names with underscores and sums stay text.
+    expect(parseInline('[x](javascript:alert(1)) snake_case_name 2 * 3 * 4')).toEqual([
+      { type: 'text', text: '[x](javascript:alert(1)) snake_case_name 2 * 3 * 4' },
+    ]);
+    expect(parseInline('siehe https://a.de/b_c_d. *kursiv* ~~weg~~ `x*y*`')).toMatchObject([
+      {},
+      { type: 'link', url: 'https://a.de/b_c_d' },
+      {},
+      { type: 'italic' },
+      {},
+      { type: 'strike' },
+      {},
+      { type: 'code', text: 'x*y*' },
+    ]);
+  });
+
+  it('ticks a checkbox in its line and makes an excerpt', () => {
+    const text = '- [ ] a\n- [x] b [ ]';
+    expect(toggleCheckbox(text, 0)).toBe('- [x] a\n- [x] b [ ]');
+    expect(toggleCheckbox(text, 1)).toBe('- [ ] a\n- [ ] b [ ]');
+    expect(toggleCheckbox('Text [ ]', 0)).toBe('Text [ ]');
+    expect(markdownExcerpt(`## Kopf\n${text}`)).toBe('Kopf – ☐ a · ☑ b [ ]');
+    expect(markdownExcerpt(null)).toBe('');
   });
 });

@@ -80,9 +80,9 @@ export function attributeLabels(listType: string): { person: string; container: 
   return null;
 }
 
-/** New lists of this type are private unless chosen otherwise (ToDo lists are personal). */
+/** New lists of this type are private unless chosen otherwise (ToDo lists and notebooks are personal). */
 export function defaultVisibility(listType: string): 'household' | 'private' {
-  return listType === 'todo' ? 'private' : 'household';
+  return listType === 'todo' || listType === 'note' ? 'private' : 'household';
 }
 
 /** The list's description ("Filme und Serien, die wir sehen wollen"), kept in its settings. */
@@ -91,7 +91,7 @@ export function listDescription(list: { settings: Record<string, unknown> }): st
   return typeof d === 'string' && d.trim() ? d.trim() : null;
 }
 
-/** Kategorie of a ToDo list (Arbeit, Hobby, Urlaub …), null = none ("Allgemein"). */
+/** Kategorie of a ToDo list or notebook (Arbeit, Hobby, Urlaub …), null = none ("Allgemein"). */
 export function listGroup(list: { settings: Record<string, unknown> }): string | null {
   const g = list.settings.group;
   return typeof g === 'string' && g.trim() ? g.trim() : null;

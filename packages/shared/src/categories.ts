@@ -81,8 +81,11 @@ export const MEMO_CATEGORIES: CategoryDef[] = [{ id: 'merkliste', name: 'Merklis
 /** ToDo lists: tasks have no categories either. */
 export const TODO_CATEGORIES: CategoryDef[] = [{ id: 'aufgaben', name: 'Aufgaben', color: '#4F8A8B', order: 10 }];
 
+/** Notebooks: one group. */
+export const NOTE_CATEGORIES: CategoryDef[] = [{ id: 'notizen', name: 'Notizen', color: '#7B6A9B', order: 10 }];
+
 /** All categories of all list types (ids are unique across types). */
-export const ALL_CATEGORIES: CategoryDef[] = [...CATEGORIES, ...PACKING_CATEGORIES, ...MEMO_CATEGORIES, ...TODO_CATEGORIES];
+export const ALL_CATEGORIES: CategoryDef[] = [...CATEGORIES, ...PACKING_CATEGORIES, ...MEMO_CATEGORIES, ...TODO_CATEGORIES, ...NOTE_CATEGORIES];
 
 const byId = new Map(ALL_CATEGORIES.map((c) => [c.id, c]));
 
@@ -93,7 +96,15 @@ export function getCategory(id: string | null | undefined, custom: CustomCategor
 }
 
 function builtIn(listType: string): CategoryDef[] {
-  return listType === 'packing' ? PACKING_CATEGORIES : listType === 'memo' ? MEMO_CATEGORIES : listType === 'todo' ? TODO_CATEGORIES : CATEGORIES;
+  return listType === 'packing'
+    ? PACKING_CATEGORIES
+    : listType === 'memo'
+      ? MEMO_CATEGORIES
+      : listType === 'todo'
+        ? TODO_CATEGORIES
+        : listType === 'note'
+          ? NOTE_CATEGORIES
+          : CATEGORIES;
 }
 
 /** The categories of a list type; own ones (alphabetically) come before the catch-all ("Sonstiges"). */
@@ -109,7 +120,15 @@ export function categoriesFor(listType: string, custom: CustomCategories = []): 
 }
 
 export function defaultCategoryFor(listType: string): string {
-  return listType === 'packing' ? DEFAULT_PACKING_CATEGORY : listType === 'memo' ? 'merkliste' : listType === 'todo' ? 'aufgaben' : DEFAULT_CATEGORY;
+  return listType === 'packing'
+    ? DEFAULT_PACKING_CATEGORY
+    : listType === 'memo'
+      ? 'merkliste'
+      : listType === 'todo'
+        ? 'aufgaben'
+        : listType === 'note'
+          ? 'notizen'
+          : DEFAULT_CATEGORY;
 }
 
 /** Category of an item shown in a list of the given type (unknown/other-type/deleted ones go to "Sonstiges"). */

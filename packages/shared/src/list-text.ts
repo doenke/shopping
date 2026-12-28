@@ -1,3 +1,4 @@
+import { sortNotes } from './notes.js';
 import { comparePositions } from './order.js';
 import { itemSpecification } from './amounts.js';
 import { categoriesInOrder, categoryInList, type CustomCategories } from './categories.js';
@@ -18,6 +19,10 @@ export function listAsText(
   custom: CustomCategories = [],
 ): string {
   const open = items.filter((i) => !i.deleted && (list.isTemplate || !i.checked));
+  if (list.listType === 'note') {
+    const notes = sortNotes(open).map((i) => [i.name, i.note].filter(Boolean).join('\n'));
+    return [list.name, ...notes].join('\n\n');
+  }
   const head = [list.name, listDescription(list)].filter(Boolean).join('\n');
   if (open.length === 0) return `${head}\n\nAlles erledigt.`;
 

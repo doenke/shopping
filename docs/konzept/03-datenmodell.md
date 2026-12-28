@@ -53,7 +53,7 @@ Sonderfälle. Katalog, Kategorien, Einheiten und Icons sind für alle gemeinsam.
 | Feld | Bedeutung |
 |------|-----------|
 | `name`, `owner_id` | |
-| `list_type` | `shopping`, `packing`, `memo`, `todo` |
+| `list_type` | `shopping`, `packing`, `memo`, `todo`, `note` |
 | `is_template` | Vorlage: nicht abhakbar, füllt Listen vor |
 | `visibility`, `household_id` | `household` (Standard, ToDo: `private`) oder `private` |
 | `icon`, `icon_name` | Versions-Token des generierten Listen-Icons; Name, für den es angefordert wurde (Umbenennen → neues Icon) |
@@ -68,6 +68,7 @@ Sonderfälle. Katalog, Kategorien, Einheiten und Icons sind für alle gemeinsam.
 | `packing` | eingepackt, bleibt durchgestrichen stehen | Für wen / Packstück | Packartikel | Fortschritt, Archiv |
 | `memo` | erledigt (gesehen, gelesen …) | Tipp von / Wo | – | ein Icon pro Eintrag |
 | `todo` | erledigt | Wer / Bereich | – | Fälligkeit `!morgen`, standardmäßig privat |
+| `note` | – (nicht abhakbar) | – | – | Notizbuch: Titel + `note` als Markdown, standardmäßig privat |
 
 Person und Packstück (bzw. Tipp von/Wo, Wer/Bereich) teilen sich die Felder `attributes.person` und
 `attributes.container`; die Bezeichnungen hängen am Typ. Kategorien sind über alle Typen eindeutig
@@ -78,6 +79,13 @@ Person und Packstück (bzw. Tipp von/Wo, Wer/Bereich) teilen sich die Felder `at
 Jeder Nutzer hat **seine** Hauptliste (`users.default_list_id`, ⭐), immer eine Einkaufsliste. Sie ist
 Standard überall dort, wo keine Liste angegeben wird: Home Assistant, API (`/api/v1/lists/default`),
 MCP, Teilen aus anderen Apps, Start der App, Vorschlag als Mealie-Ziel.
+
+### Notizbücher
+
+`users.default_notebook_id` ist das Standard-Notizbuch. Der Text steht im Feld `note` (`NOTE_MAX` = 500 Zeichen).
+Zu jeder Textänderung schickt die App in `noteBase` den Text mit, auf dem sie beruht. Steht auf dem Server
+inzwischen ein anderer, bleibt dieser, und der eigene kommt in eine Konfliktkopie (`attributes.conflictOf`, eine
+je Gerät). `attributes.pinned` = angeheftet.
 
 ### Vorlagen
 

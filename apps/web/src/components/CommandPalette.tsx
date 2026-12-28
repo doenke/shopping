@@ -1,4 +1,5 @@
-import { itemSpecification, type ItemRow, type ListRow } from '@shopping/shared';
+import { setOpenRequest } from '../refs';
+import { itemSpecification, markdownExcerpt, type ItemRow, type ListRow } from '@shopping/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { db } from '../db';
@@ -18,6 +19,8 @@ const norm = (s: string) =>
     .toLocaleLowerCase('de')
     .normalize('NFKD')
     .replace(/\p{Diacritic}/gu, '');
+
+const specOf = (h: Extract<Hit, { kind: 'item' }>) => (h.list.listType === 'note' ? markdownExcerpt(h.item.note, 80) : itemSpecification(h.item));
 
 /** Strg+K: find a list or an entry by name and jump there. */
 export function CommandPalette({ lists, onClose }: Props) {
@@ -54,7 +57,11 @@ export function CommandPalette({ lists, onClose }: Props) {
     if (!h) return;
     ref.current?.close();
     navigate({ page: 'list', listId: h.list.id });
-    if (h.kind === 'item') focusItem(h.item.id);
+    if (h.kind === 'item') {
+      // A note opens, everything else is only marked in its list.
+      if (h.list.listType === 'note') setOpenRequest(h.item.id);
+      else focusItem(h.item.id);
+    }
   };
 
   return (
@@ -97,7 +104,7 @@ export function CommandPalette({ lists, onClose }: Props) {
                   <>
                     <span className="palette__name">
                       {h.item.name}
-                      {itemSpecification(h.item) && <small className="muted"> {itemSpecification(h.item)}</small>}
+                      {specOf(h) && <small className="muted"> {specOf(h)}</small>}
                     </span>
                     <span className="muted">{h.list.name}</span>
                   </>

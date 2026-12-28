@@ -1,3 +1,4 @@
+import { NOTE_MAX } from './notes.js';
 import { z } from 'zod';
 import { CUSTOM_CATEGORY_TYPES, LIST_TYPES, type CategoryPatch, type ItemPatch, type ListPatch, type MePatch, type Mutation } from './model.js';
 
@@ -72,7 +73,8 @@ export const ItemPatchSchema = z
     name: z.string().trim().min(1).max(120),
     amounts: z.array(AmountSchema).max(10),
     properties: z.array(z.string().trim().min(1).max(40)).max(20),
-    note: z.string().max(500).nullable(),
+    note: z.string().max(NOTE_MAX).nullable(),
+    noteBase: z.string().max(NOTE_MAX).nullable(),
     categoryId: z.string().max(40).nullable(),
     checked: z.boolean(),
     position: z.string().min(1).max(200),
@@ -88,9 +90,10 @@ export const ItemPatchSchema = z
 export const MePatchSchema = z
   .object({
     defaultListId: id.nullable(),
+    defaultNotebookId: id.nullable(),
     categoryOrder: z.array(z.string().min(1).max(64)).max(200),
     listOrder: z.array(id).max(1000),
-    sectionOrder: z.array(z.enum(['shopping', 'packing', 'memo', 'todo', 'templates'])).max(5),
+    sectionOrder: z.array(z.enum(['shopping', 'packing', 'memo', 'todo', 'note', 'templates'])).max(6),
   })
   .partial()
   .strict();

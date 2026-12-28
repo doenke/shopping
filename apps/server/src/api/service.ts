@@ -1,4 +1,4 @@
-import { addPlacePatch, comparePositions } from '@shopping/shared';
+import { addPlacePatch, comparePositions, NOTE_MAX, defaultNotebook, sortNotes, withPinned } from '@shopping/shared';
 import type { PlaceService } from '../places.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
@@ -40,7 +40,7 @@ import type { SyncHub } from '../sync/hub.js';
 import { toCatalogItem, toItemRow, toListRow } from '../sync/rows.js';
 import type { SyncService } from '../sync/service.js';
 import { ApiError, notFound } from './errors.js';
-import { toApiItem, toApiList, type ApiItem, type ApiList } from './format.js';
+import { toApiItem, toApiList, type ApiItem, type ApiList, toApiNote, type ApiNote } from './format.js';
 
 /** An item as callers describe it: free text ("2 kg Kartoffeln") or structured. */
 export type ItemInput =
@@ -84,6 +84,7 @@ const REJECTIONS: Record<string, [number, string]> = {
   forbidden: [403, 'Kein Zugriff auf diese Liste'],
   owner_only: [403, 'Nur der Besitzer darf das'],
   template_not_checkable: [409, 'In Vorlagen wird nichts abgehakt'],
+  note_not_checkable: [409, 'Notizen werden nicht abgehakt'],
   type_mismatch: [409, 'Listentyp passt nicht (Einkaufs- und Packliste)'],
   guest: [403, 'Gäste können keine Listen anlegen'],
   archive_first: [409, 'Erst archivieren – endgültig gelöscht werden nur Listen aus dem Archiv'],
@@ -120,6 +121,7 @@ export class ShoppingApi {
           // Merklisten have no catalog: entries are whatever you type.
           memo: new CatalogIndex([]),
           todo: new CatalogIndex([]),
+          note: new CatalogIndex([]),
         },
       };
     }
@@ -191,7 +193,7 @@ export class ShoppingApi {
       const main = await this.mainListId(userId);
       // The main list is a shopping list; without one, the first shopping list.
       const shopping = all.filter((l) => !l.isTemplate && l.listType === 'shopping' && !l.archivedAt);
-      const list = shopping.find((l) => l.id === main) ?? shopping[0] ?? all.find((l) => !l.isTemplate);
+      const list = shopping.find((l) => l.id === main) ?? shopping[0] ?? all.find((l) => !l.isTemplate && l.listType !== 'note');
       if (!list) throw notFound('Hauptliste');
       return list;
     }
@@ -332,12 +334,16 @@ export class ShoppingApi {
     };
     // ToDo lists: by due date (none last), then position.
     const byDue = (a: (typeof items)[number], b: (typeof items)[number]) => (dueOf(a) ?? '9999').localeCompare(dueOf(b) ?? '9999');
+    // Notebooks: pinned ones first, then the last changed.
+    const noteRank = new Map(list.listType === 'note' ? sortNotes(items).map((i, n) => [i.id, n]) : []);
     const shown = items
       .filter((i) => (filter === 'all' ? true : filter === 'open' ? !i.checked : i.checked))
       .sort((a, b) =>
-        list.listType === 'todo'
-          ? byDue(a, b) || comparePositions(a.position, b.position)
-          : rank(a.categoryId) - rank(b.categoryId) || comparePositions(a.position, b.position),
+        list.listType === 'note'
+          ? noteRank.get(a.id)! - noteRank.get(b.id)!
+          : list.listType === 'todo'
+            ? byDue(a, b) || comparePositions(a.position, b.position)
+            : rank(a.categoryId) - rank(b.categoryId) || comparePositions(a.position, b.position),
       );
     return {
       ...toApiList(list, userId, await this.mainListId(userId), items.filter((i) => !i.checked).length),
@@ -461,7 +467,7 @@ export class ShoppingApi {
       resolvePeople(i, { isTemplate: list.isTemplate, persons }),
     );
     if (items.length === 0) throw new ApiError(400, 'empty', 'Keine Artikel erkannt');
-    const plan = planAdd(list.id, existing, items, randomUUID);
+    const plan = planAdd(list.id, existing, items, randomUUID, { separate: list.listType === 'note' });
     await this.mutate(userId, 'item', changesToApply(plan));
     const after = new Map((await this.itemsOf(list.id)).map((i) => [i.id, i]));
     const names = await this.userNames();
@@ -471,6 +477,101 @@ export class ShoppingApi {
         .filter((x) => x.row)
         .map(({ c, row }) => ({ id: row!.id, name: row!.name, specification: toApiItem(row!, names).specification, action: c.kind })),
     };
+  }
+
+  // ---- notes ---------------------------------------------------------------
+
+  /** A notebook by id or name; without one the default notebook. `create`: there is none yet – "Notizen" is made. */
+  private async resolveNotebook(userId: string, ref: string | undefined, create = false): Promise<ListRow> {
+    if (ref) {
+      const byId = (await this.accessibleLists(userId)).find((l) => l.id === ref);
+      const named = (await this.accessibleLists(userId)).filter((l) => l.listType === 'note' && l.name.toLowerCase() === ref.trim().toLowerCase());
+      // "Haus" may be a ToDo list and a notebook: here the notebook is meant.
+      const list = byId ?? (named.length === 1 ? named[0]! : await this.resolveList(userId, ref));
+      if (list.listType !== 'note') throw new ApiError(400, 'not_a_notebook', `„${list.name}“ ist kein Notizbuch`);
+      return list;
+    }
+    const [u] = await this.db.select({ id: users.defaultNotebookId }).from(users).where(eq(users.id, userId));
+    const order = await this.userOrder(userId);
+    const sorted = (await this.accessibleLists(userId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const list = defaultNotebook(
+      inUserOrder(sorted, order.listOrder, (l) => l.id),
+      u?.id,
+    );
+    if (list) return list;
+    if (!create) throw notFound('Notizbuch');
+    const { id } = await this.createList(userId, 'Notizen', { type: 'note' });
+    return this.resolveList(userId, id);
+  }
+
+  async addNote(userId: string, note: { title: string; text?: string | null; notebook?: string }): Promise<ApiNote> {
+    const list = await this.resolveNotebook(userId, note.notebook, true);
+    const { added } = await this.addItems(
+      userId,
+      list.id,
+      [{ name: note.title.trim(), catalogItemId: null, categoryId: null, amounts: [], properties: [], note: note.text?.trim() || null }],
+      true,
+    );
+    return this.note(userId, added[0]!.id);
+  }
+
+  /** The notes of one notebook or of all (not archived ones), optionally only those with this text in title or body. */
+  async notes(userId: string, opts: { query?: string; notebook?: string; limit?: number } = {}): Promise<ApiNote[]> {
+    const notebooks = opts.notebook
+      ? [await this.resolveNotebook(userId, opts.notebook)]
+      : (await this.accessibleLists(userId)).filter((l) => l.listType === 'note' && !l.isTemplate && !l.archivedAt);
+    if (!notebooks.length) return [];
+    const names = new Map(notebooks.map((l) => [l.id, l.name]));
+    const rows = await this.db
+      .select()
+      .from(listItems)
+      .where(and(inArray(listItems.listId, [...names.keys()]), eq(listItems.deleted, false)));
+    const q = opts.query?.trim().toLowerCase();
+    return sortNotes(rows.map(toItemRow).filter((i) => !q || i.name.toLowerCase().includes(q) || (i.note ?? '').toLowerCase().includes(q)))
+      .slice(0, opts.limit ?? 50)
+      .map((i) => toApiNote(i, names.get(i.listId)!));
+  }
+
+  /** A note by id, or by its title (in one notebook or in all). */
+  private async resolveNote(userId: string, ref: string, notebook?: string): Promise<string> {
+    if (/^[0-9a-f-]{36}$/i.test(ref)) return ref;
+    const title = ref.trim().toLowerCase();
+    const hits = (await this.notes(userId, { notebook, query: ref, limit: 1000 })).filter((n) => n.title.toLowerCase() === title);
+    if (hits.length === 1) return hits[0]!.id;
+    if (hits.length > 1)
+      throw new ApiError(409, 'ambiguous', `Mehrere Notizen heißen „${ref}“`, { candidates: hits.map((n) => ({ id: n.id, notebook: n.notebook })) });
+    throw notFound(`Notiz „${ref}“`);
+  }
+
+  async note(userId: string, ref: string, notebook?: string): Promise<ApiNote> {
+    const item = await this.resolveItem(userId, await this.resolveNote(userId, ref, notebook));
+    const list = (await this.accessibleLists(userId)).find((l) => l.id === item.listId);
+    if (list?.listType !== 'note') throw notFound('Notiz');
+    return toApiNote(item, list.name);
+  }
+
+  /** Changes a note; `append` adds to the end of its text instead of replacing it. */
+  async updateNote(
+    userId: string,
+    ref: string,
+    change: { title?: string; text?: string | null; append?: string; pinned?: boolean },
+    notebook?: string,
+  ): Promise<ApiNote> {
+    const { id } = await this.note(userId, ref, notebook);
+    const item = await this.resolveItem(userId, id);
+    const patch: ItemPatch = {};
+    if (change.title?.trim()) patch.name = change.title.trim();
+    if (change.text !== undefined || change.append) {
+      const base = change.text !== undefined ? change.text : item.note;
+      const text = [base?.trimEnd(), change.append].filter(Boolean).join('\n');
+      if (text.length > NOTE_MAX) throw new ApiError(400, 'too_long', `Eine Notiz fasst höchstens ${NOTE_MAX} Zeichen, das wären ${text.length}`);
+      patch.note = text || null;
+      // Someone else may be writing right now: then both versions stay.
+      patch.noteBase = item.note;
+    }
+    if (change.pinned !== undefined) patch.attributes = withPinned(item.attributes, change.pinned);
+    await this.mutate(userId, 'item', [{ id, patch }]);
+    return this.note(userId, id);
   }
 
   async updateItem(userId: string, ref: string, input: Partial<Exclude<ItemInput, string>> & { checked?: boolean }, listRef?: string): Promise<ApiItem> {

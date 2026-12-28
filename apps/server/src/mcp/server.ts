@@ -2,8 +2,9 @@ import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mc
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { NOTE_MAX } from '@shopping/shared';
 import { ApiError } from '../api/errors.js';
-import type { ApiItem } from '../api/format.js';
+import type { ApiItem, ApiNote } from '../api/format.js';
 import { actorContext, type ShoppingApi } from '../api/service.js';
 import type { Principal, Scope } from '../auth/principal.js';
 
@@ -26,6 +27,12 @@ function itemLine(i: ApiItem, type = 'shopping'): string {
 
 /** A list as Markdown, grouped by category – easy to read for models and people. */
 function listMarkdown(list: { name: string; type: string; description: string | null; isMain: boolean; items: ApiItem[] }): string {
+  if (list.type === 'note') {
+    const notes = list.items.map((i) => `## ${i.name}${i.note ? `\n\n${i.note}` : ''}\n\n(id: ${i.id})`);
+    return [`# ${list.name} (Notizbuch)`, ...(list.description ? [`_${list.description}_`] : []), ...(notes.length ? notes : ['_Noch keine Notizen._'])].join(
+      '\n\n',
+    );
+  }
   const kind =
     list.type === 'packing'
       ? ' (Packliste, durchgestrichen = eingepackt)'
@@ -48,6 +55,11 @@ function listMarkdown(list: { name: string; type: string; description: string | 
   return lines.join('\n');
 }
 
+function noteMarkdown(n: ApiNote): string {
+  const about = [n.notebook, n.pinned && 'angeheftet', n.conflictOf && 'Konfliktkopie', n.changedAt.slice(0, 10), `id: ${n.id}`].filter(Boolean).join(' · ');
+  return `## ${n.title}\n_${about}_${n.text ? `\n\n${n.text}` : ''}`;
+}
+
 const text = (t: string) => ({ content: [{ type: 'text' as const, text: t }] });
 
 /** Builds an MCP server bound to one user (stateless: one per request). */
@@ -56,7 +68,7 @@ export function createMcpServer(api: ShoppingApi, principal: Principal): McpServ
     { name: 'shopping', title: 'Shopping – Einkaufslisten', version: '1.0.0' },
     {
       instructions:
-        'Einkaufslisten und Packlisten des Haushalts. Ohne Angabe einer Liste ist immer die Hauptliste (Einkauf) gemeint. Artikel am besten als natürlichen Text übergeben („2 kg Kartoffeln festkochend“) – Menge, Einheit und Eigenschaften werden erkannt. Gleiche Artikel werden zusammengeführt statt doppelt angelegt. In Packlisten bedeutet abgehakt „eingepackt“; „@Anna“ im Text ordnet einer Person zu, „#Koffer“ einem Packstück. Neue Packlisten am besten aus einer Packvorlage anlegen. Merklisten (Typ memo) sammeln Filme, Bücher, Restaurants usw.: „@Anna“ heißt dort „Tipp von Anna“, „#Netflix“ heißt „gibt es bei Netflix“; abgehakt = erledigt (gesehen, gelesen, besucht). ToDo-Listen (Typ todo, standardmäßig privat) enthalten Aufgaben: „@Anna“ = wer, „#Garten“ = Bereich, „!morgen“, „!Fr“ oder „!12.11.“ = fällig am. In jeder Liste hängt „*Ortsname“ einen Ort an (z. B. „Baumarkt *Hornbach Altona“).',
+        'Einkaufslisten und Packlisten des Haushalts. Ohne Angabe einer Liste ist immer die Hauptliste (Einkauf) gemeint. Artikel am besten als natürlichen Text übergeben („2 kg Kartoffeln festkochend“) – Menge, Einheit und Eigenschaften werden erkannt. Gleiche Artikel werden zusammengeführt statt doppelt angelegt. In Packlisten bedeutet abgehakt „eingepackt“; „@Anna“ im Text ordnet einer Person zu, „#Koffer“ einem Packstück. Neue Packlisten am besten aus einer Packvorlage anlegen. Merklisten (Typ memo) sammeln Filme, Bücher, Restaurants usw.: „@Anna“ heißt dort „Tipp von Anna“, „#Netflix“ heißt „gibt es bei Netflix“; abgehakt = erledigt (gesehen, gelesen, besucht). ToDo-Listen (Typ todo, standardmäßig privat) enthalten Aufgaben: „@Anna“ = wer, „#Garten“ = Bereich, „!morgen“, „!Fr“ oder „!12.11.“ = fällig am. In jeder Liste hängt „*Ortsname“ einen Ort an (z. B. „Baumarkt *Hornbach Altona“). Notizbücher (Typ note, standardmäßig privat) enthalten Notizen mit Titel und Text (Markdown, höchstens 500 Zeichen); dafür add_note, search_notes und update_note verwenden, ohne Angabe gilt das Standard-Notizbuch.',
     },
   );
   const userId = principal.userId;
@@ -97,7 +109,10 @@ export function createMcpServer(api: ShoppingApi, principal: Principal): McpServ
       description: 'Alle Listen (und optional Vorlagen, archivierte Listen) mit Anzahl offener Artikel.',
       inputSchema: {
         include_templates: z.boolean().default(false),
-        type: z.enum(['shopping', 'packing', 'memo', 'todo']).optional().describe('Nur Einkaufslisten (shopping), Packlisten (packing) oder Merklisten (memo)'),
+        type: z
+          .enum(['shopping', 'packing', 'memo', 'todo', 'note'])
+          .optional()
+          .describe('Nur Einkaufslisten (shopping), Packlisten (packing), Merklisten (memo), ToDo-Listen (todo) oder Notizbücher (note)'),
         include_archived: z.boolean().default(false),
       },
       annotations: { readOnlyHint: true },
@@ -110,7 +125,7 @@ export function createMcpServer(api: ShoppingApi, principal: Principal): McpServ
         include_archived,
       }: {
         include_templates: boolean;
-        type?: 'shopping' | 'packing' | 'memo' | 'todo';
+        type?: 'shopping' | 'packing' | 'memo' | 'todo' | 'note';
         include_archived: boolean;
       }) => {
         const lists = await api.lists(userId, include_templates ? 'include' : 'exclude', { type, archived: include_archived });
@@ -118,7 +133,7 @@ export function createMcpServer(api: ShoppingApi, principal: Principal): McpServ
           lists
             .map(
               (l) =>
-                `- ${l.isTemplate ? '◇ ' : ''}${l.name}${l.type === 'packing' ? ' [Packliste]' : l.type === 'memo' ? ' [Merkliste]' : l.type === 'todo' ? ` [ToDo${l.group ? ` · ${l.group}` : ''}]` : ''}${l.visibility === 'private' ? ' 🔒 privat' : ''}${l.isMain ? ' ⭐ Hauptliste' : ''}${l.archived ? ' (archiviert)' : ''} – ${l.openItems} offen${l.description ? ` – ${l.description}` : ''} (id: ${l.id})`,
+                `- ${l.isTemplate ? '◇ ' : ''}${l.name}${l.type === 'packing' ? ' [Packliste]' : l.type === 'memo' ? ' [Merkliste]' : l.type === 'todo' ? ` [ToDo${l.group ? ` · ${l.group}` : ''}]` : l.type === 'note' ? ` [Notizbuch${l.group ? ` · ${l.group}` : ''}]` : ''}${l.visibility === 'private' ? ' 🔒 privat' : ''}${l.isMain ? ' ⭐ Hauptliste' : ''}${l.archived ? ' (archiviert)' : ''} – ${l.openItems} ${l.type === 'note' ? 'Notizen' : 'offen'}${l.description ? ` – ${l.description}` : ''} (id: ${l.id})`,
             )
             .join('\n') || 'Keine Listen.',
         );
@@ -245,18 +260,24 @@ export function createMcpServer(api: ShoppingApi, principal: Principal): McpServ
     'create_list',
     {
       title: 'Liste anlegen',
-      description: 'Legt eine neue Einkaufs-, Pack- oder Merkliste an, optional vorbefüllt aus einer Vorlage (dann gilt deren Typ).',
+      description: 'Legt eine neue Einkaufs-, Pack-, Merk- oder ToDo-Liste oder ein Notizbuch an, optional vorbefüllt aus einer Vorlage (dann gilt deren Typ).',
       inputSchema: {
         name: z.string().min(1).max(80),
         template: z.string().optional().describe('Name einer Vorlage'),
-        type: z.enum(['shopping', 'packing', 'memo', 'todo']).optional().describe('Ohne Vorlage: Einkaufsliste (Standard), Packliste oder Merkliste'),
+        type: z
+          .enum(['shopping', 'packing', 'memo', 'todo', 'note'])
+          .optional()
+          .describe('Ohne Vorlage: Einkaufsliste (Standard), Packliste, Merkliste, ToDo-Liste oder Notizbuch'),
         description: z
           .string()
           .max(300)
           .optional()
           .describe('Worum es geht, z. B. „Filme und Serien, die wir sehen wollen“ (wichtig für die Icons von Merklisten)'),
-        group: z.string().max(40).optional().describe('Nur ToDo-Listen: Kategorie, z. B. Arbeit, Hobby, Urlaub'),
-        private: z.boolean().optional().describe('Nur für mich – sonst sieht der ganze Haushalt die Liste (ToDo-Listen sind ohne Angabe privat)'),
+        group: z.string().max(40).optional().describe('Nur ToDo-Listen und Notizbücher: Kategorie, z. B. Arbeit, Hobby, Urlaub'),
+        private: z
+          .boolean()
+          .optional()
+          .describe('Nur für mich – sonst sieht der ganze Haushalt die Liste (ToDo-Listen und Notizbücher sind ohne Angabe privat)'),
       },
     },
     guard(
@@ -271,16 +292,68 @@ export function createMcpServer(api: ShoppingApi, principal: Principal): McpServ
       }: {
         name: string;
         template?: string;
-        type?: 'shopping' | 'packing' | 'memo' | 'todo';
+        type?: 'shopping' | 'packing' | 'memo' | 'todo' | 'note';
         description?: string;
         group?: string;
         private?: boolean;
       }) => {
         const l = await api.createList(userId, name, { template, type, description, group, private: priv });
         return text(
-          `${l.type === 'packing' ? 'Packliste' : l.type === 'memo' ? 'Merkliste' : l.type === 'todo' ? 'ToDo-Liste' : 'Liste'} „${l.name}“ angelegt (${l.openItems} Einträge${l.visibility === 'private' ? ', privat' : ', für den ganzen Haushalt'}).`,
+          `${l.type === 'packing' ? 'Packliste' : l.type === 'memo' ? 'Merkliste' : l.type === 'todo' ? 'ToDo-Liste' : l.type === 'note' ? 'Notizbuch' : 'Liste'} „${l.name}“ angelegt (${l.openItems} Einträge${l.visibility === 'private' ? ', privat' : ', für den ganzen Haushalt'}).`,
         );
       },
+    ),
+  );
+
+  const notebookParam = z.string().optional().describe('Notizbuch: Name oder ID; weglassen für das Standard-Notizbuch');
+  server.registerTool(
+    'add_note',
+    {
+      title: 'Notiz anlegen',
+      description: 'Legt eine Notiz mit Titel und Text (Markdown, auch „- [ ] …“ für Checkboxen) in einem Notizbuch an.',
+      inputSchema: { title: z.string().min(1).max(120), text: z.string().max(NOTE_MAX).optional(), notebook: notebookParam },
+    },
+    guard('write', async (note: { title: string; text?: string; notebook?: string }) => {
+      const n = await api.addNote(userId, note);
+      return text(`Notiz „${n.title}“ in „${n.notebook}“ angelegt (id: ${n.id}).`);
+    }),
+  );
+
+  server.registerTool(
+    'search_notes',
+    {
+      title: 'Notizen lesen',
+      description: 'Liest Notizen mit Text, optional nur die zu einem Suchwort (Titel oder Text). Ohne Notizbuch aus allen.',
+      inputSchema: {
+        query: z.string().optional().describe('Suchwort; weglassen für alle'),
+        notebook: z.string().optional().describe('Nur dieses Notizbuch: Name oder ID'),
+        limit: z.number().int().min(1).max(100).default(20),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    guard('read', async (opts: { query?: string; notebook?: string; limit: number }) =>
+      text((await api.notes(userId, opts)).map(noteMarkdown).join('\n\n') || 'Keine Notizen gefunden.'),
+    ),
+  );
+
+  server.registerTool(
+    'update_note',
+    {
+      title: 'Notiz ändern',
+      description: `Ändert Titel oder Text einer Notiz (per Titel oder ID), hängt mit append etwas an oder heftet sie an. Der Text fasst ${NOTE_MAX} Zeichen.`,
+      inputSchema: {
+        note: z.string().min(1).describe('Titel oder ID der Notiz'),
+        notebook: z.string().optional().describe('Notizbuch, falls der Titel mehrfach vorkommt'),
+        title: z.string().min(1).max(120).optional(),
+        text: z.string().max(NOTE_MAX).nullable().optional().describe('Neuer Text, ersetzt den alten'),
+        append: z.string().min(1).max(NOTE_MAX).optional().describe('Am Ende in einer neuen Zeile anhängen (statt text)'),
+        pinned: z.boolean().optional().describe('Oben anheften'),
+      },
+    },
+    guard(
+      'write',
+      async ({ note, notebook, ...change }: { note: string; notebook?: string; title?: string; text?: string | null; append?: string; pinned?: boolean }) =>
+        text(`Geändert:\n\n${noteMarkdown(await api.updateNote(userId, note, change, notebook))}`),
     ),
   );
 

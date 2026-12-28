@@ -289,12 +289,15 @@ async def test_migration(hass: HomeAssistant, shopping: ShoppingServer) -> None:
 
 
 async def test_list_choices(hass: HomeAssistant, shopping: ShoppingServer) -> None:
-    """Every list type can be added; the subentry stores the list id."""
+    """Every list type but notebooks can be added; the subentry stores the list id."""
     shopping.request("POST", "/api/v1/lists", {"name": "Filme", "type": "memo"})
+    shopping.request("POST", "/api/v1/lists", {"name": "Ideen", "type": "note"})
     entry = await setup(hass, shopping, lists=())
     result = await hass.config_entries.subentries.async_init((entry.entry_id, SUBENTRY_LIST), context={"source": "user"})
     choices = result["data_schema"].schema[CONF_LIST_ID].container
     assert choices[list_id(shopping, "Einkauf")].startswith("🛒")  # main list first
     assert list(choices)[0] == list_id(shopping, "Einkauf")
     assert choices[list_id(shopping, "Filme")] == "📌 Filme"
+    # Notebooks are no to-do lists.
+    assert list_id(shopping, "Ideen") not in choices
     assert await hass.config_entries.async_unload(entry.entry_id)

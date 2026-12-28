@@ -1,4 +1,15 @@
-import { categoriesInOrder, groupLists, parseInput, inUserOrder, listGroup, type ListRow, type ListType, type Me, type SectionKey } from '@shopping/shared';
+import {
+  defaultNotebook,
+  categoriesInOrder,
+  groupLists,
+  parseInput,
+  inUserOrder,
+  listGroup,
+  type ListRow,
+  type ListType,
+  type Me,
+  type SectionKey,
+} from '@shopping/shared';
 import { useEffect, useRef, useState } from 'react';
 import { addItems, setCategoryOrder, setListOrder, setSectionOrder } from './actions';
 import { showToast } from './toast';
@@ -96,9 +107,11 @@ function Shell({ me }: { me: Me }) {
   const packingLists = ordered.filter((l) => !l.isTemplate && !l.archivedAt && l.listType === 'packing');
   const memoLists = ordered.filter((l) => !l.isTemplate && !l.archivedAt && l.listType === 'memo');
   const todoLists = ordered.filter((l) => !l.isTemplate && !l.archivedAt && l.listType === 'todo');
+  const notebooks = ordered.filter((l) => !l.isTemplate && !l.archivedAt && l.listType === 'note');
+  const standardNotebook = defaultNotebook(notebooks, me.defaultNotebookId);
   // Arbeitsmodus: only shows and hides lists – just the work lists in the sidebar, the search and as start.
   const workMode = useWorkModeSetting();
-  const workLists = todoLists.filter((l) => isWorkList(l));
+  const workLists = [...todoLists, ...notebooks].filter((l) => isWorkList(l));
   // In the Arbeitsmodus the archive shows just the archived work lists.
   const allArchived = ordered.filter((l) => !l.isTemplate && l.archivedAt);
   const archived = workMode ? allArchived.filter((l) => isWorkList(l, { archived: true })) : allArchived;
@@ -112,7 +125,7 @@ function Shell({ me }: { me: Me }) {
     return () => clearTimeout(t);
   }, [notice]);
   const [sorting, setSorting] = useState<'lists' | ListType | null>(null);
-  const TYPE_ICON: Record<ListType, string> = { shopping: '', packing: '🧳 ', memo: '📌 ', todo: '✅ ' };
+  const TYPE_ICON: Record<ListType, string> = { shopping: '', packing: '🧳 ', memo: '📌 ', todo: '✅ ', note: '📝 ' };
   /** Sidebar: only sections that have lists. */
   /** Sidebar sections, in the user's own order (Merklisten at the bottom, for instance). */
   const sections: { key: SectionKey; title: string | null; lists: ListRow[]; prefix: (l: ListRow) => string; grouped?: boolean }[] = inUserOrder(
@@ -120,7 +133,8 @@ function Shell({ me }: { me: Me }) {
       { key: 'shopping', title: null, lists: workMode ? [] : shoppingLists, prefix: () => '' },
       { key: 'packing', title: 'Packlisten', lists: workMode ? [] : packingLists, prefix: () => '🧳 ' },
       { key: 'memo', title: 'Merklisten', lists: workMode ? [] : memoLists, prefix: () => '📌 ' },
-      { key: 'todo', title: 'ToDo', lists: workMode ? workLists : todoLists, prefix: () => '✅ ', grouped: true },
+      { key: 'todo', title: 'ToDo', lists: workMode ? todoLists.filter((l) => isWorkList(l)) : todoLists, prefix: () => '✅ ', grouped: true },
+      { key: 'note', title: 'Notizen', lists: workMode ? notebooks.filter((l) => isWorkList(l)) : notebooks, prefix: () => '📝 ', grouped: true },
       { key: 'templates', title: 'Vorlagen', lists: workMode ? [] : templates, prefix: (l: ListRow) => TYPE_ICON[l.listType] },
     ],
     me.sectionOrder,
@@ -149,6 +163,7 @@ function Shell({ me }: { me: Me }) {
           >
             <span>
               {l.id === me.defaultListId && <span title="Hauptliste">⭐ </span>}
+              {l.id === standardNotebook?.id && notebooks.length > 1 && <span title="Standard-Notizbuch">⭐ </span>}
               {l.isTemplate && '◇ '}
               <ListIcon list={l} fallback={prefix(l)} />
               {l.name}
@@ -163,7 +178,7 @@ function Shell({ me }: { me: Me }) {
   // Any list can be the main list (shopping, packing, Merk- or ToDo list); without one, the first shopping list.
   const mainList = ordered.find((l) => l.id === me.defaultListId && !l.isTemplate && !l.archivedAt) ?? shoppingLists[0];
   const workStart = mainList && isWorkList(mainList) ? mainList : workLists[0];
-  const listId = route.page === 'list' ? (route.listId ?? (workMode ? workStart : (mainList ?? packingLists[0]))?.id) : undefined;
+  const listId = route.page === 'list' ? (route.listId ?? (workMode ? workStart : (mainList ?? packingLists[0] ?? notebooks[0]))?.id) : undefined;
   const addRef = useRef<HTMLInputElement>(null);
 
   const list = lists.find((l) => l.id === listId);
@@ -212,8 +227,8 @@ function Shell({ me }: { me: Me }) {
       navigate(workLists[0] ? { page: 'list', listId: workLists[0].id } : { page: 'list' });
   }, [workMode, list?.id]);
 
-  // A ToDo list on the desktop: tasks as a table with details.
-  const board = wide && route.page === 'list' && list?.listType === 'todo' && !list.isTemplate;
+  // A ToDo list on the desktop: tasks as a table with details; a notebook: its notes and the open one.
+  const board = wide && route.page === 'list' && (list?.listType === 'todo' || list?.listType === 'note') && !list.isTemplate;
   // One design for all lists; the open list's type sets the accent colour.
   useEffect(() => {
     if (route.page === 'list' && list) document.documentElement.dataset.accent = list.listType;
@@ -356,7 +371,7 @@ function Shell({ me }: { me: Me }) {
     <IconContext.Provider value={icons}>
       <CategoryContext.Provider value={customCategories}>
         <div
-          className={`shell${wide ? ' shell--wide' : ''}${board ? ' shell--board' : ''}${extraWide && route.page === 'list' && list && list.listType !== 'memo' && list.listType !== 'todo' ? ' shell--catalog' : ''}`}
+          className={`shell${wide ? ' shell--wide' : ''}${board ? ' shell--board' : ''}${extraWide && route.page === 'list' && list && (list.listType === 'shopping' || list.listType === 'packing') ? ' shell--catalog' : ''}`}
         >
           {wide
             ? sidebar
@@ -423,6 +438,7 @@ function Shell({ me }: { me: Me }) {
                       me={me}
                       compact={!wide}
                       membersSeen={membersSeen}
+                      isDefaultNotebook={list.id === standardNotebook?.id}
                       hasTemplates={templates.some((t) => t.listType === list.listType)}
                       onClose={() => setMenu(false)}
                       onApplyTemplate={() => setSyncDialog(true)}
@@ -455,13 +471,7 @@ function Shell({ me }: { me: Me }) {
                   key={list.id}
                   list={list}
                   items={items}
-                  index={
-                    list.listType === 'packing'
-                      ? catalog.packingIndex
-                      : list.listType === 'memo' || list.listType === 'todo'
-                        ? catalog.emptyIndex
-                        : catalog.index
-                  }
+                  index={list.listType === 'packing' ? catalog.packingIndex : list.listType !== 'shopping' ? catalog.emptyIndex : catalog.index}
                   users={users}
                   remoteChecks={remoteChecks}
                   desktop={wide}
@@ -485,7 +495,7 @@ function Shell({ me }: { me: Me }) {
             <NewListDialog
               templates={templates}
               {...(workMode ? { initialType: 'todo' as const, initialGroup: 'Arbeit' } : {})}
-              groups={[...new Set(todoLists.map(listGroup).filter((g): g is string => !!g))]}
+              groups={[...new Set([...todoLists, ...notebooks].map(listGroup).filter((g): g is string => !!g))]}
               onClose={() => setNewDialog(false)}
             />
           )}
@@ -505,7 +515,7 @@ function Shell({ me }: { me: Me }) {
             <ListEditDialog
               list={list}
               me={me}
-              groups={[...new Set(todoLists.map(listGroup).filter((g): g is string => !!g))]}
+              groups={[...new Set([...todoLists, ...notebooks].map(listGroup).filter((g): g is string => !!g))]}
               onClose={() => setEditing(false)}
               onSortCategories={() => {
                 setEditing(false);
@@ -555,7 +565,7 @@ function Shell({ me }: { me: Me }) {
               }}
             />
           )}
-          {extraWide && route.page === 'list' && list && list.listType !== 'memo' && list.listType !== 'todo' && (
+          {extraWide && route.page === 'list' && list && (list.listType === 'shopping' || list.listType === 'packing') && (
             <CatalogPanel key={list.listType} listId={list.id} listType={list.listType} catalog={catalog.items} items={items ?? []} />
           )}
           {overlays}
@@ -593,6 +603,7 @@ function LinkedItem({ users }: { users: ReturnType<typeof useUsers> }) {
   const found = useLiveQuery(async () => (id ? ((await db.items.get(id)) ?? null) : null), [id]);
   const items = useItems(found?.listId);
   const list = found ? lists.find((l) => l.id === found.listId) : undefined;
-  if (!id || !found || found.deleted || !list) return null;
+  // Notes open in their notebook (NotesView).
+  if (!id || !found || found.deleted || !list || list.listType === 'note') return null;
   return <ItemEditor key={found.id} item={found} list={list} items={items} users={users} onClose={() => setOpenRequest(null)} />;
 }

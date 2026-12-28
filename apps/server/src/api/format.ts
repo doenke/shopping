@@ -20,6 +20,9 @@ import {
   type ItemSource,
   type ListRow,
   type ListType,
+  conflictOf,
+  isPinned,
+  noteChangedAt,
 } from '@shopping/shared';
 
 /** The public shape of an item in the REST API, SSE and MCP. */
@@ -66,10 +69,10 @@ export interface ApiItem {
 export interface ApiList {
   id: string;
   name: string;
-  /** "shopping", "packing" or "memo" (Merkliste). */
+  /** "shopping", "packing", "memo" (Merkliste), "todo" or "note" (Notizbuch). */
   type: ListType;
   description: string | null;
-  /** ToDo lists: Kategorie (Arbeit, Hobby …), null = Allgemein. */
+  /** ToDo lists and notebooks: Kategorie (Arbeit, Hobby …), null = Allgemein. */
   group: string | null;
   /** "household" (everyone in the household) or "private". */
   visibility: 'household' | 'private';
@@ -137,5 +140,32 @@ export function toApiList(l: ListRow, userId: string, mainListId: string | null,
     isMain: l.id === mainListId,
     isOwner: l.ownerId === userId,
     openItems,
+  };
+}
+
+/** A note of a notebook. */
+export interface ApiNote {
+  id: string;
+  title: string;
+  /** Markdown. */
+  text: string | null;
+  notebook: string;
+  notebookId: string;
+  pinned: boolean;
+  changedAt: string;
+  /** A conflict copy: the note it belongs to (its text was changed in two places at once). */
+  conflictOf: string | null;
+}
+
+export function toApiNote(i: ItemRow, notebook: string): ApiNote {
+  return {
+    id: i.id,
+    title: i.name,
+    text: i.note,
+    notebook,
+    notebookId: i.listId,
+    pinned: isPinned(i),
+    changedAt: new Date(noteChangedAt(i)).toISOString(),
+    conflictOf: conflictOf(i),
   };
 }

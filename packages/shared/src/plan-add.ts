@@ -72,15 +72,15 @@ function withSources(attributes: Record<string, unknown>, add: ItemSource[] | un
  * Works out what "add these items to the list" means:
  * an item that is already open gets the new amount added, a recently bought
  * one comes back, anything else is created. Pure function – used by the app,
- * the REST API and the MCP server alike.
+ * the REST API and the MCP server alike. `separate` (notes): always a new entry, also under the same name.
  */
-export function planAdd(listId: string, existing: ExistingItem[], parsed: NewItem[], newId: () => string): PlannedChange[] {
+export function planAdd(listId: string, existing: ExistingItem[], parsed: NewItem[], newId: () => string, opts: { separate?: boolean } = {}): PlannedChange[] {
   const items = existing.filter((i) => !i.deleted).map((i) => ({ ...i }));
   let position = items.reduce<string | null>((max, i) => (max === null || i.position > max ? i.position : max), null);
   const changes: PlannedChange[] = [];
 
   for (const [input, p] of parsed.entries()) {
-    const open = items.find((i) => !i.checked && sameItem(i, p));
+    const open = !opts.separate && items.find((i) => !i.checked && sameItem(i, p));
     if (open) {
       const patch: ItemPatch = {};
       // A multi-person entry takes in more people; its amount is per person, so it stays.
@@ -102,7 +102,7 @@ export function planAdd(listId: string, existing: ExistingItem[], parsed: NewIte
       changes.push({ id: open.id, patch, kind: 'merged', input });
       continue;
     }
-    const done = items.find((i) => i.checked && sameItem(i, p));
+    const done = !opts.separate && items.find((i) => i.checked && sameItem(i, p));
     if (done) {
       done.checked = false;
       done.amounts = p.amounts;

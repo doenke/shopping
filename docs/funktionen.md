@@ -83,6 +83,25 @@
   Details; abgehakt wird dort mit *☑ Erledigt* (zurück mit *↺ Wieder offen*), am Rechner auch mit Leertaste. Die Beschreibung der Liste („Filme und Serien, die wir sehen
   wollen“) hilft beim Icon jedes Eintrags.
 
+## Notizbücher
+
+- Für kurze Notizen (Titel + Text bis 500 Zeichen), beliebig viele Notizbücher. Standardmäßig **privat**, über
+  *⋮ → Berechtigungen* umstellbar; mit Kategorie und im Arbeitsmodus wie ToDo-Listen. Abgehakt wird nichts.
+- Das erste Notizbuch ist das **Standard-Notizbuch** ⭐ (ändern: *⋮ → Als Standard-Notizbuch festlegen*). Dort
+  landen Notizen ohne Angabe, z. B. über API und KI-Assistenten.
+- **Neue Notiz**: Titel eintippen, Enter, weiterschreiben. Der Titel bleibt, wie er ist – `@`, `#`, `!`, `*`
+  und Semikolon haben hier keine Bedeutung, gleiche Titel werden nicht zusammengelegt.
+- **Markdown** mit Vorschau (*Lesen* / *Bearbeiten*) und Werkzeugleiste: Überschriften, fett, kursiv,
+  durchgestrichen, Aufzählungen, Zitate, Code, Links. **Checkboxen** (`- [ ]`) lassen sich in der Vorschau
+  antippen; Enter führt eine Liste fort.
+- Gespeichert wird von selbst, auch offline. Wurde dieselbe Notiz **an zwei Stellen gleichzeitig** geändert,
+  geht nichts verloren: Die zuerst gespeicherte Fassung bleibt, die andere liegt als **Konfliktkopie** daneben
+  (Hinweis in der Notiz).
+- Oben stehen angeheftete 📌 Notizen, dann die zuletzt geänderten. **Anhänge** (Links, Orte, Dateien,
+  Verknüpfungen) wie bei Aufgaben, Suche über Titel und Text (`Strg+K`), Verschieben zwischen Notizbüchern.
+- Aus anderen Apps: *Teilen → Shopping → Als Notiz*.
+- Notizbücher erscheinen nicht in CalDAV/JMAP und nicht in Home Assistant.
+
 ## ToDo-Listen
 
 - Standardmäßig **privat**. Aufgaben mit **Fälligkeit**, **Wer** und **Bereich**, gruppiert nach Fälligkeit
@@ -117,7 +136,7 @@ Die **Breite der Details** rechts lässt sich am linken Rand mit der Maus ziehen
 Doppelklick stellt den Standard wieder her).
 
 **Design:** Alle Listen teilen ein ruhiges, neutrales Grundgerüst (hell/dunkel nach System). Jeder Listentyp
-hat eine eigene Akzentfarbe – Einkauf grün, Packliste blau, Merkliste ocker, ToDo blaugrau –, die Kacheln
+hat eine eigene Akzentfarbe – Einkauf grün, Packliste blau, Merkliste ocker, ToDo blaugrau, Notizbuch violett –, die Kacheln
 sind in der Farbe ihrer Kategorie getönt.
 
 Oben rechts gibt es den Umschalter *Tabelle | Kanban | Kalender* (pro Liste und Gerät gemerkt; *Kanban* nur

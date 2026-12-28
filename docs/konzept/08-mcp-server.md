@@ -32,6 +32,7 @@ bearbeiten.
 | `create_list` | neue Liste (Typ, Beschreibung, Kategorie, privat), optional aus Vorlage |
 | `archive_list` | Packliste archivieren oder zurückholen |
 | `apply_template` | Vorlage in eine Liste übernehmen |
+| `add_note` / `search_notes` / `update_note` | Notiz anlegen, suchen, ändern oder ergänzen (Standard-Notizbuch ohne Angabe) |
 | `search_catalog` | Lebensmittel nachschlagen |
 | `get_history` | zuletzt gekaufte Artikel |
 

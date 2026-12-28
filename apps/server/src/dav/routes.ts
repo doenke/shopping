@@ -50,7 +50,13 @@ const P = {
 type Resource =
   { kind: 'root' | 'principal' | 'home' } | { kind: 'list'; list: ListRow; state: number; position: number } | { kind: 'item'; list: ListRow; item: ItemRow };
 
-const LIST_COLORS: Record<ListRow['listType'], string> = { shopping: '#2F7D4FFF', packing: '#2C6EB5FF', memo: '#C7841AFF', todo: '#8A4FBFFF' };
+const LIST_COLORS: Record<ListRow['listType'], string> = {
+  shopping: '#2F7D4FFF',
+  packing: '#2C6EB5FF',
+  memo: '#C7841AFF',
+  todo: '#8A4FBFFF',
+  note: '#7B6A9BFF',
+};
 
 export async function davRoutes(app: FastifyInstance, opts: { config: Config; db: Db; tasks: TaskService }) {
   const { config, db, tasks } = opts;

@@ -122,7 +122,8 @@ class ListSubentryFlow(ConfigSubentryFlow):
         except ShoppingError:
             return self.async_abort(reason="cannot_connect")
         taken = {s.data[CONF_LIST_ID] for s in entry.subentries.values() if s.subentry_type == SUBENTRY_LIST}
-        offer = {l["id"]: l for l in lists if not l.get("isTemplate") and not l.get("archived") and l["id"] not in taken}
+        # Notebooks are no to-do lists: nothing on them is ticked off.
+        offer = {l["id"]: l for l in lists if l.get("type") != "note" and not l.get("isTemplate") and not l.get("archived") and l["id"] not in taken}
         if not offer:
             return self.async_abort(reason="no_lists")
         if user_input is not None:

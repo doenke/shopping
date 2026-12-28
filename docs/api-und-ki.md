@@ -11,17 +11,27 @@
 - `Idempotency-Key` als Header macht Wiederholungen sicher (gleicher Schlüssel, gleiche Antwort).
 - Listen und Artikel kommen in der Reihenfolge des Token-Besitzers.
 
+### Notizen
+
+- `GET /api/v1/notes?notebook=…&q=…` – Notizen aller Notizbücher (oder eines), auch als Suche in Titel und Text.
+- `POST /api/v1/notes` mit `title`, `text`, optional `notebook` (Name oder ID) – sonst ins Standard-Notizbuch;
+  gibt es noch keins, wird „Notizen“ angelegt.
+- `GET`/`PATCH /api/v1/notes/{id}` (ID oder Titel) – `PATCH` ändert `title`, `text`, `pinned` oder hängt mit
+  `append` eine Zeile an. Höchstens 500 Zeichen Text.
+
 ## KI-Assistenten (MCP)
 
 MCP-Server-Adresse: `https://<deine-adresse>/mcp`. In Claude als *Custom Connector* eintragen; beim Verbinden
 meldest du dich über Pocket ID an und erlaubst den Zugriff. Verbundene Assistenten stehen in den Einstellungen
 und lassen sich dort trennen. Für einfache Clients geht statt OAuth auch ein API-Token.
 
+Notizen haben eigene Werkzeuge: `add_note`, `search_notes`, `update_note`.
+
 Was ein Assistent hinzufügt, ist in der App gekennzeichnet („hinzugefügt von Anna über Claude“).
 
 ## Aufgaben-Apps: CalDAV und JMAP
 
-Alle Listen (ohne Vorlagen und Archiv) gibt es auch als **Aufgabenlisten** für andere Apps – zum Ansehen,
+Alle Listen (ohne Vorlagen, Archiv und Notizbücher) gibt es auch als **Aufgabenlisten** für andere Apps – zum Ansehen,
 Abhaken und Ergänzen, in beide Richtungen.
 
 **CalDAV** – Apple Erinnerungen (Einstellungen → Erinnerungen → Accounts → Andere → CalDAV-Account),

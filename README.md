@@ -26,9 +26,9 @@ wo es hingehört.
   Einkaufen-Modus hakt es ab, und der Bildschirm bleibt an.
 - **In Echtzeit, auch offline** – Abhaken erscheint bei den anderen sofort, „✓ von Anna“. Ohne
   Netz wird gepuffert und später nachgeliefert.
-- **Vier Arten von Listen** – Einkauf, Packliste (wer, welcher Koffer, „12 von 30 eingepackt“),
-  Merkliste für Filme, Bücher und Restaurants (Tipp von, wo es das gibt) und ToDo-Listen mit
-  Fälligkeit, nach Kategorien wie Arbeit oder Hobby geordnet.
+- **Fünf Arten von Listen** – Einkauf, Packliste (wer, welcher Koffer, „12 von 30 eingepackt“),
+  Merkliste für Filme, Bücher und Restaurants (Tipp von, wo es das gibt), ToDo-Listen mit
+  Fälligkeit, nach Kategorien wie Arbeit oder Hobby geordnet, und Notizbücher mit Markdown.
 - **Vorlagen** – „Wocheneinkauf Basis“ oder „Wochenend-Trip“ füllen neue Listen vor, und eine
   Liste lässt sich jederzeit mit ihrer Vorlage abgleichen – in beide Richtungen.
 - **Für den ganzen Haushalt** – Listen gehören automatisch allen im Haushalt, auf Wunsch sind
@@ -78,7 +78,7 @@ gebaut, Datenbank-Migrationen laufen beim Start von selbst.
 
 ### 1. Liste anlegen
 
-Anmelden, links auf **+ Neu**: Name, Typ (Einkauf, Packliste, Merkliste, ToDo), auf Wunsch aus
+Anmelden, links auf **+ Neu**: Name, Typ (Einkauf, Packliste, Merkliste, ToDo, Notizbuch), auf Wunsch aus
 einer Vorlage. Die erste Einkaufsliste wird deine Hauptliste ⭐.
 
 ### 2. Eintippen

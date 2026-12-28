@@ -1,8 +1,8 @@
 import type { RefSummary } from '../refs';
 
-const ICON: Record<RefSummary['listType'], string> = { shopping: '🛒', packing: '🧳', todo: '☑', memo: '📌' };
-const DONE_WORD: Record<RefSummary['listType'], string> = { shopping: 'gekauft', packing: 'eingepackt', todo: 'erledigt', memo: 'erledigt' };
-const KIND: Record<RefSummary['listType'], string> = { shopping: 'Einkauf', packing: 'Packliste', todo: 'Aufgaben', memo: 'Merkliste' };
+const ICON: Record<RefSummary['listType'], string> = { shopping: '🛒', packing: '🧳', todo: '☑', memo: '📌', note: '📝' };
+const DONE_WORD: Record<RefSummary['listType'], string> = { shopping: 'gekauft', packing: 'eingepackt', todo: 'erledigt', memo: 'erledigt', note: '' };
+const KIND: Record<RefSummary['listType'], string> = { shopping: 'Einkauf', packing: 'Packliste', todo: 'Aufgaben', memo: 'Merkliste', note: 'Notizen' };
 
 /** On ToDo cards and rows: what the linked lists add up to – "🛒 1/5", or a green tick when all is done. */
 export function RefChips({ summaries }: { summaries: RefSummary[] | undefined }) {
