@@ -101,13 +101,15 @@ test('a task becomes a note, the default notebook gets shared text, the search o
   await page.getByRole('menuitem', { name: /Standard-Notizbuch/ }).click();
   await expect.poll(async () => (await (await page.request.get('/api/v1/sync/pull?since=0')).json()).me.defaultNotebookId).toBe(second.id);
 
-  // The default one is at the top of the sidebar as well as among the notebooks.
+  // The default one is at the top of the sidebar, not among the other notebooks.
   if (phone(page)) await page.getByRole('button', { name: 'Listen', exact: true }).click();
   const sidebar = page.locator('.sidebar');
   const quick = sidebar.getByRole('group', { name: 'Schnellzugriff' }).getByRole('link');
   await expect(quick).toHaveCount(1);
   await expect(quick).toContainText('Zweites');
-  await expect(sidebar.getByRole('link', { name: /Zweites/ })).toHaveCount(2);
+  await expect(quick).not.toContainText('⭐');
+  await expect(sidebar.getByRole('link', { name: /Zweites/ })).toHaveCount(1);
+  await expect(sidebar.getByRole('link', { name: /Erstes/ })).toHaveCount(1);
   await quick.click();
   await expect(page).toHaveURL(new RegExp(second.id));
 

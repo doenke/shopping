@@ -111,6 +111,9 @@ function Shell({ me }: { me: Me }) {
   const standardNotebook = defaultNotebook(notebooks, me.defaultNotebookId);
   // Arbeitsmodus: only shows and hides lists – just the work lists in the sidebar, the search and as start.
   const workMode = useWorkModeSetting();
+  /** The default notebook stands at the top of the sidebar instead of among the others (guests have no default). */
+  const quickNotebook = !guest && standardNotebook && (!workMode || isWorkList(standardNotebook)) ? standardNotebook : undefined;
+  const sideNotebooks = notebooks.filter((l) => l.id !== quickNotebook?.id);
   const workLists = [...todoLists, ...notebooks].filter((l) => isWorkList(l));
   // In the Arbeitsmodus the archive shows just the archived work lists.
   const allArchived = ordered.filter((l) => !l.isTemplate && l.archivedAt);
@@ -134,7 +137,7 @@ function Shell({ me }: { me: Me }) {
       { key: 'packing', title: 'Packlisten', lists: workMode ? [] : packingLists, prefix: () => '🧳 ' },
       { key: 'memo', title: 'Merklisten', lists: workMode ? [] : memoLists, prefix: () => '📌 ' },
       { key: 'todo', title: 'ToDo', lists: workMode ? todoLists.filter((l) => isWorkList(l)) : todoLists, prefix: () => '✅ ', grouped: true },
-      { key: 'note', title: 'Notizen', lists: workMode ? notebooks.filter((l) => isWorkList(l)) : notebooks, prefix: () => '📝 ', grouped: true },
+      { key: 'note', title: 'Notizen', lists: workMode ? sideNotebooks.filter((l) => isWorkList(l)) : sideNotebooks, prefix: () => '📝 ', grouped: true },
       { key: 'templates', title: 'Vorlagen', lists: workMode ? [] : templates, prefix: (l: ListRow) => TYPE_ICON[l.listType] },
     ],
     me.sectionOrder,
@@ -150,7 +153,7 @@ function Shell({ me }: { me: Me }) {
     ) : (
       <div className={className}>{label}</div>
     );
-  /** `sortable`: not for the shortcut at the top, the list has its place further down. */
+  /** `sortable`: not for the default notebook, it always stands at the top. */
   const listLinks = (ls: ListRow[], prefix: (l: ListRow) => string, sortable = true) => (
     <ul>
       {ls.map((l) => (
@@ -164,7 +167,6 @@ function Shell({ me }: { me: Me }) {
           >
             <span>
               {l.id === me.defaultListId && <span title="Hauptliste">⭐ </span>}
-              {l.id === standardNotebook?.id && notebooks.length > 1 && <span title="Standard-Notizbuch">⭐ </span>}
               {l.isTemplate && '◇ '}
               <ListIcon list={l} fallback={prefix(l)} />
               {l.name}
@@ -301,10 +303,9 @@ function Shell({ me }: { me: Me }) {
           + Neu
         </button>
       )}
-      {/* The default notebook always within reach, besides its place among the notebooks. */}
-      {!guest && standardNotebook && (!workMode || isWorkList(standardNotebook)) && (
+      {quickNotebook && (
         <div className="sidebar__quick" role="group" aria-label="Schnellzugriff">
-          {listLinks([standardNotebook], () => '📝 ', false)}
+          {listLinks([quickNotebook], () => '📝 ', false)}
         </div>
       )}
       {sections.map((sec) => {

@@ -87,9 +87,9 @@
 
 - Für kurze Notizen (Titel + Text bis 500 Zeichen), beliebig viele Notizbücher. Standardmäßig **privat**, über
   *⋮ → Berechtigungen* umstellbar; mit Kategorie und im Arbeitsmodus wie ToDo-Listen. Abgehakt wird nichts.
-- Das erste Notizbuch ist das **Standard-Notizbuch** ⭐ (ändern: *⋮ → Als Standard-Notizbuch festlegen*). Dort
-  landen Notizen ohne Angabe, z. B. über API und KI-Assistenten. Als **Schnellzugriff** steht es zusätzlich ganz
-  oben in der Seitenleiste (im Arbeitsmodus nur, wenn es ein Arbeits-Notizbuch ist).
+- Das erste Notizbuch ist das **Standard-Notizbuch** (ändern: *⋮ → Als Standard-Notizbuch festlegen*). Dort
+  landen Notizen ohne Angabe, z. B. über API und KI-Assistenten. Als **Schnellzugriff** steht es ganz oben in
+  der Seitenleiste statt bei den übrigen Notizbüchern (im Arbeitsmodus nur, wenn es ein Arbeits-Notizbuch ist).
 - **Neue Notiz**: Titel eintippen, Enter, weiterschreiben. Der Titel bleibt, wie er ist – `@`, `#`, `!`, `*`
   und Semikolon haben hier keine Bedeutung, gleiche Titel werden nicht zusammengelegt.
 - **Markdown** mit Vorschau (*Lesen* / *Bearbeiten*) und Werkzeugleiste: Überschriften, fett, kursiv,
