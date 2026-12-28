@@ -1,3 +1,10 @@
+/* The default notebook as a shortcut at the top of the sidebar. */
+.sidebar__quick {
+  margin: 4px 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
 /* Notebooks: the notes as cards, the open one next to them (phones: as a page). */
 .notes {
   display: grid;

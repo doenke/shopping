@@ -150,10 +150,11 @@ function Shell({ me }: { me: Me }) {
     ) : (
       <div className={className}>{label}</div>
     );
-  const listLinks = (ls: ListRow[], prefix: (l: ListRow) => string) => (
+  /** `sortable`: not for the shortcut at the top, the list has its place further down. */
+  const listLinks = (ls: ListRow[], prefix: (l: ListRow) => string, sortable = true) => (
     <ul>
       {ls.map((l) => (
-        <li key={l.id} data-sort-id={guest ? undefined : l.id}>
+        <li key={l.id} data-sort-id={guest || !sortable ? undefined : l.id}>
           <a
             href={`#/list/${l.id}`}
             className={l.id === list?.id && route.page === 'list' ? 'active' : ''}
@@ -299,6 +300,12 @@ function Shell({ me }: { me: Me }) {
         <button type="button" className="btn btn--primary sidebar__new" onClick={() => newList()}>
           + Neu
         </button>
+      )}
+      {/* The default notebook always within reach, besides its place among the notebooks. */}
+      {!guest && standardNotebook && (!workMode || isWorkList(standardNotebook)) && (
+        <div className="sidebar__quick" role="group" aria-label="Schnellzugriff">
+          {listLinks([standardNotebook], () => '📝 ', false)}
+        </div>
       )}
       {sections.map((sec) => {
         if (sec.lists.length === 0) return null;
